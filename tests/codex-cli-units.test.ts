@@ -64,7 +64,7 @@ test("prompt: instructions are fenced, a lone message is unlabelled, history is 
 	const hi: Message = { role: "user", content: "hi", timestamp: 0 };
 	const single = toCodexPrompt(normalizeContext({ systemPrompt: "You are a tutor.", messages: [hi], tools: [] }).messages);
 	assert.equal(single.prompt, "hi");
-	assert.match(single.systemPrompt, /^You are the model behind LearnHarness/);
+	assert.match(single.systemPrompt, /^You are the model behind Noema/);
 	assert.match(single.systemPrompt, /Do not run shell commands/);
 	assert.ok(single.systemPrompt.endsWith("---\n\nYou are a tutor."));
 

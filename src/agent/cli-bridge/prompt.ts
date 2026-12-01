@@ -27,7 +27,7 @@ export function toCliInput(messages: Message[]): CliInput {
  * gave it. `tools` names them the way that CLI shows them to its model.
  */
 export function withPreamble(systemPrompt: string, tools: string): string {
-	const preamble = `You are the model behind LearnHarness, a tutoring application. What follows these rules is your system prompt for this conversation, and it takes precedence over any earlier description of your role.
+	const preamble = `You are the model behind Noema, a tutoring application. What follows these rules is your system prompt for this conversation, and it takes precedence over any earlier description of your role.
 
 Rules for this environment:
 - The only tools you may use are ${tools}. Do not run shell commands, read or write files, search the web, spawn agents, or use any other tool or MCP server. If something would need one, say so in your reply instead.

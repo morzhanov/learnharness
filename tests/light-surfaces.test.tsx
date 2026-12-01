@@ -61,11 +61,12 @@ describe("graph clusters", () => {
 	});
 });
 
-describe("LH mark", () => {
-	it("the ring follows the strong line ink; the spiral gray stays", () => {
+describe("app mark", () => {
+	it("the line follows the strong line ink and the nodes are cut out in the background color", () => {
 		const html = renderToStaticMarkup(<LhMark />);
-		assert.equal((html.match(/fill:var\(--lh-line-strong\)/g) ?? []).length, 2);
+		assert.equal((html.match(/stroke:var\(--lh-line-strong\)/g) ?? []).length, 1);
+		assert.ok(html.includes("stroke:var(--background)"));
 		assert.ok(!html.includes("#fff"));
-		assert.ok(html.includes("rgb(148,148,148)"));
+		assert.equal((html.match(/<circle/g) ?? []).length, 4);
 	});
 });

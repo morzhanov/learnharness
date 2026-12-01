@@ -19,7 +19,7 @@ function isStatus(value: unknown): value is AgyCliStatus {
 
 export function AgyCliInstallationStatus() {
 	return <ExternalCliStatus name="Antigravity CLI" section="agyCli" endpoint="/api/agy-cli" header="x-learnharness-agy-cli" testid="agy-cli-installation" isStatus={isStatus} label={agyCliStatusLabel}>
-		<p className="text-xs leading-relaxed text-muted-foreground"><strong className="font-medium">Install Antigravity&apos;s agy and sign in to it in your terminal, then select an Antigravity CLI model here.</strong> LearnHarness starts it when needed—no background process required.</p>
+		<p className="text-xs leading-relaxed text-muted-foreground"><strong className="font-medium">Install Antigravity&apos;s agy and sign in to it in your terminal, then select an Antigravity CLI model here.</strong> Noema starts it when needed—no background process required.</p>
 		<p className="text-xs leading-relaxed text-muted-foreground">Checks installation only—not authentication, model access, or quota. Antigravity controls billing. agy gives up on a tool call after three minutes, so a question left unanswered longer than that restarts it with the conversation replayed.</p>
 	</ExternalCliStatus>;
 }
