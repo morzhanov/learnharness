@@ -37,7 +37,7 @@ LearnHarness keeps control of its agent loop, tools, questions, saved history an
 
 Instructions and conversation travel in private files, never in argv. agent-exec has no system-prompt channel for codex, so LearnHarness's instructions open the task, behind a short preamble that tells codex they are its system prompt and that the LearnHarness tools are the only ones it may use.
 
-Tools reach codex as an MCP server named `learnharness`: a small stdio proxy ([`scripts/codex-mcp-proxy.cjs`](../scripts/codex-mcp-proxy.cjs)) that forwards to a token-protected loopback endpoint the server opens for that one process. Nothing executes in the proxy. A call is queued, reported to the agent loop as the model's tool call, executed there, and answered when its result comes back.
+Tools reach codex as an MCP server named `learnharness`: a small stdio proxy ([`scripts/cli-mcp-proxy.cjs`](../scripts/cli-mcp-proxy.cjs)) that forwards to a token-protected loopback endpoint the server opens for that one process. Nothing executes in the proxy. A call is queued, reported to the agent loop as the model's tool call, executed there, and answered when its result comes back.
 
 Codex's own tools cannot be switched off, so they are **refused after the fact**: the moment codex starts a shell command, a file edit, a web search, a sub-agent, or a call to any other MCP server, the turn fails with a message naming it and the process is stopped. In a read-only sandbox such a command can still read files the server's user can read before that happens.
 
@@ -66,6 +66,6 @@ Abort stops agent-exec and everything it started; codex moves itself to a proces
 
 ## Maintainer entry points
 
-[`src/agent/codex-cli/`](../src/agent/codex-cli/) holds the launcher, stream adaptation, tool bridge and prompt. It reuses the Claude adapter's live-process registry and replay format. The engine is registered in [`models.ts`](../src/agent/models.ts); settings status is exposed by [`server/codex-cli.ts`](../src/server/codex-cli.ts).
+[`src/agent/codex-cli/`](../src/agent/codex-cli/) holds the launcher, event parser, model list and stream adaptation. What it shares with the [Antigravity provider](agy-cli.md) — the tool bridge, the parked-process lifecycle, the prompt preamble, process-tree kill — is in [`src/agent/cli-bridge/`](../src/agent/cli-bridge/), which in turn reuses the Claude adapter's live-process registry and replay format. The engine is registered in [`models.ts`](../src/agent/models.ts); settings status is exposed by [`server/codex-cli.ts`](../src/server/codex-cli.ts).
 
 The `tests/codex-cli-*.test.ts` suites drive a stand-in for agent-exec that replays `codex exec --json` lines and calls tools through the real proxy and bridge. They cover the adapter's contract, not live account eligibility, billing, or lesson quality.

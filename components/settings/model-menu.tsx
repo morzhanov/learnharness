@@ -21,7 +21,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ModelCatalogEntry } from "@/src/core";
-import { CLAUDE_CODE_PROVIDER, CUSTOM_PROVIDER, fuzzyScore, isCliProvider, subscriptionLabel } from "@/src/core";
+import { CUSTOM_PROVIDER, cliProviderName, fuzzyScore, isCliProvider, subscriptionLabel } from "@/src/core";
 import { formatTokens } from "@/components/usage-format";
 import { SearchMenuList } from "./search-menu-list";
 
@@ -85,7 +85,7 @@ export function ModelMenuList({
 				renderItem={(m) => <>
 					<span className="flex items-center justify-between gap-2">
 						<span className="truncate text-card-foreground">{m.name}</span>
-						<span className="shrink-0 tabular-nums text-muted-foreground" title={isCliProvider(m.provider) ? `Billing is determined by your ${m.provider === CLAUDE_CODE_PROVIDER ? "Claude Code" : "Codex"} configuration; LearnHarness does not estimate it.` : subscriptionLabel(`${m.provider}:${m.id}`) ? "Subscription connection" : m.cost ? "USD per 1M tokens in/out" : "Price unavailable"}>
+						<span className="shrink-0 tabular-nums text-muted-foreground" title={isCliProvider(m.provider) ? `Billing is determined by your ${cliProviderName(m.provider)} configuration; LearnHarness does not estimate it.` : subscriptionLabel(`${m.provider}:${m.id}`) ? "Subscription connection" : m.cost ? "USD per 1M tokens in/out" : "Price unavailable"}>
 							{isCliProvider(m.provider) ? "CLI billing" : subscriptionLabel(`${m.provider}:${m.id}`) ?? priceLabel(m.cost)}
 						</span>
 					</span>

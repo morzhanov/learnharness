@@ -4,7 +4,7 @@ import test from "node:test";
 import { calculateCost, type Usage } from "@earendil-works/pi-ai";
 import { piModels } from "../src/agent/models.ts";
 import { callCost, jobCost } from "../src/server/pricing.ts";
-import { isCliProvider } from "../src/core/contracts/codex-cli.ts";
+import { isCliProvider } from "../src/core/contracts/cli-providers.ts";
 import { accumulateJobUsage, piUsageToStep } from "../src/core/contracts/jobs.ts";
 
 const models = piModels().getProviders().flatMap((p) => piModels().getModels(p.id));

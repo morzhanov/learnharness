@@ -4,29 +4,12 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 import { externalCliEnv } from "../../core/auth-env.ts";
+import { findOnPath } from "../cli-bridge/binary.ts";
 import type { CodexCliStatus } from "../../core/contracts/codex-cli.ts";
 
 /** The flag that arrived with agent-exec's codex MCP support. Without it
  *  codex refuses every tool call, so an older agent-exec cannot run a lesson. */
 const REQUIRED_FLAG = "--mcp-tool-timeout";
-
-function isExecutableFile(filePath: string): boolean {
-	try {
-		fs.accessSync(filePath, fs.constants.X_OK);
-		return fs.statSync(filePath).isFile();
-	} catch {
-		return false;
-	}
-}
-
-function findOnPath(name: string, extraDirs: string[] = [], env: NodeJS.ProcessEnv = process.env): string | null {
-	const dirs = [...(env.PATH ?? "").split(path.delimiter).filter(Boolean), ...extraDirs];
-	for (const dir of dirs) {
-		const candidate = path.resolve(dir, name);
-		if (isExecutableFile(candidate)) return candidate;
-	}
-	return null;
-}
 
 /** agent-exec is started by absolute path, so the usual install locations
  *  count even when a desktop launch left them off PATH. */

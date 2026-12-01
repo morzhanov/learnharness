@@ -17,9 +17,12 @@ type BridgeCallbacks = { onCall(): void; onCancel?(call: PendingToolCall): void 
 
 type BridgeResult = { content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[]; isError: boolean };
 
+/** How a CLI starts the stdio MCP server that leads to a bridge. Each adapter
+ *  writes this out in the shape its CLI takes MCP servers in. */
+export type BridgeServer = { name: string; command: string; args: string[]; env: Record<string, string> };
+
 export type ToolBridge = {
-	/** For `agent-exec --mcp-config`: the stdio proxy codex launches, and where it finds this bridge. */
-	mcpConfig: string;
+	server: BridgeServer;
 	getPendingToolCalls(): PendingToolCall[];
 	resolveToolCall(call: PendingToolCall, result: ToolResultMessage): void;
 	close(): Promise<void>;
@@ -27,7 +30,7 @@ export type ToolBridge = {
 
 /** Shipped beside the app like scripts/plugin-loader.cjs, outside Next's module graph. */
 export function mcpProxyScript(): string {
-	return path.join(process.cwd(), "scripts", "codex-mcp-proxy.cjs");
+	return path.join(process.cwd(), "scripts", "cli-mcp-proxy.cjs");
 }
 
 function toBridgeContent(block: TextContent | ImageContent): BridgeResult["content"][number] {
@@ -106,11 +109,12 @@ export async function createToolBridge(tools: Tool[], callbacks: BridgeCallbacks
 	});
 
 	return {
-		mcpConfig: JSON.stringify({ mcpServers: { [BRIDGE_SERVER_NAME]: {
+		server: {
+			name: BRIDGE_SERVER_NAME,
 			command: process.execPath,
 			args: [mcpProxyScript()],
-			env: { LH_CODEX_BRIDGE_URL: `http://${LOOPBACK_HOST}:${port}`, LH_CODEX_BRIDGE_TOKEN: authorization.slice("Bearer ".length) },
-		} } }),
+			env: { LH_TOOL_BRIDGE_URL: `http://${LOOPBACK_HOST}:${port}`, LH_TOOL_BRIDGE_TOKEN: authorization.slice("Bearer ".length) },
+		},
 		getPendingToolCalls: () => [...pending.keys()],
 		resolveToolCall: (entry, result) => pending.get(entry)?.({ content: result.content.map(toBridgeContent), isError: result.isError }),
 		close: async () => {

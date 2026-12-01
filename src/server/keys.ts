@@ -58,6 +58,8 @@ import { customProviderAvailable, installCustomProviderSource } from "./custom-p
 import { claudeCodeAvailable } from "./claude-code-config.ts";
 import { codexCliAvailable } from "./codex-cli-config.ts";
 import { CODEX_CLI_PROVIDER } from "../core/contracts/codex-cli.ts";
+import { agyCliAvailable } from "./agy-cli-config.ts";
+import { AGY_CLI_PROVIDER } from "../core/contracts/agy-cli.ts";
 import { CLAUDE_CODE_PROVIDER } from "../agent/claude-code/constants.ts";
 import { CUSTOM_AUTH_BINDING } from "../core/custom-provider-auth.ts";
 
@@ -204,6 +206,7 @@ export function providerKeyPresent(provider: string): boolean {
 	// Consulted at admission, not inside already-running agent loops.
 	if (provider === CLAUDE_CODE_PROVIDER) return claudeCodeAvailable();
 	if (provider === CODEX_CLI_PROVIDER) return codexCliAvailable();
+	if (provider === AGY_CLI_PROVIDER) return agyCliAvailable();
 	if (isSubscriptionProvider(provider)) return subscriptionConnected(provider);
 	const info = AUTH_PROVIDER_KEYS.find((p) => p.id === provider);
 	return !info || keyValue(info.envVar) !== undefined || (info.legacyEnvVar !== undefined && keyValue(info.legacyEnvVar) !== undefined);

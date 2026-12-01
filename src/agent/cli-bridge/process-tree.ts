@@ -36,11 +36,12 @@ function readParents(): Map<number, number> {
 }
 
 /**
- * Kill agent-exec together with what it started: codex and the MCP proxy.
+ * Kill a CLI process together with what it started: for agent-exec that is
+ * codex and the MCP proxy.
  *
- * Signalling agent-exec alone orphans them — it does not forward signals — and
- * a process-group kill misses codex, which moves itself into a group of its
- * own. So the tree is read from /proc and every process in it is killed, from
+ * Signalling the root alone orphans them — agent-exec does not forward
+ * signals — and a process-group kill misses codex, which moves itself into a
+ * group of its own. So the tree is read from /proc and every process in it is killed, from
  * one snapshot: killing reparents the survivors and would truncate a second
  * walk. Elsewhere than Linux there is no /proc and only `root` is signalled.
  */

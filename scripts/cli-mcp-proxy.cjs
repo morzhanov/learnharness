@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * codex-mcp-proxy — the stdio MCP server codex launches to reach LearnHarness's
- * tools (src/agent/codex-cli/tool-bridge.ts).
+ * cli-mcp-proxy — the stdio MCP server a coding CLI (codex, agy) launches to
+ * reach LearnHarness's tools (src/agent/cli-bridge/tool-bridge.ts).
  *
  * A dumb forwarder: it speaks newline-delimited JSON-RPC (the MCP stdio
- * transport) to codex and turns `tools/list` and `tools/call` into requests to
+ * transport) to the CLI and turns `tools/list` and `tools/call` into requests to
  * the loopback bridge the running LearnHarness server opened for this one
  * model process. Every tool still executes inside LearnHarness; this process
  * sees only names, arguments and results.
@@ -14,8 +14,8 @@
  * must not block a sibling call behind it.
  *
  * Configured through the environment by the bridge:
- *   LH_CODEX_BRIDGE_URL    http://127.0.0.1:<port>
- *   LH_CODEX_BRIDGE_TOKEN  bearer token for that one bridge
+ *   LH_TOOL_BRIDGE_URL    http://127.0.0.1:<port>
+ *   LH_TOOL_BRIDGE_TOKEN  bearer token for that one bridge
  */
 "use strict";
 
@@ -23,8 +23,8 @@ const http = require("node:http");
 const readline = require("node:readline");
 
 const PROTOCOL_VERSION = "2025-06-18";
-const base = process.env.LH_CODEX_BRIDGE_URL ?? "";
-const token = process.env.LH_CODEX_BRIDGE_TOKEN ?? "";
+const base = process.env.LH_TOOL_BRIDGE_URL ?? "";
+const token = process.env.LH_TOOL_BRIDGE_TOKEN ?? "";
 
 function bridge(method, pathname, body) {
 	return new Promise((resolve, reject) => {
@@ -58,7 +58,7 @@ function send(message) {
 	process.stdout.write(`${JSON.stringify(message)}\n`);
 }
 
-// codex closing the pipe mid-answer is the end of this process, not an error.
+// The CLI closing the pipe mid-answer is the end of this process, not an error.
 process.stdout.on("error", () => process.exit(0));
 
 async function handle(message) {
@@ -105,7 +105,7 @@ readline.createInterface({ input: process.stdin })
 		if (message === null || typeof message !== "object" || message.id === undefined || message.id === null) return;
 		handle(message).catch(() => {});
 	})
-	// codex is gone, so no answer can reach it. Leaving at once drops the calls
+	// The CLI is gone, so no answer can reach it. Leaving at once drops the calls
 	// still held at the bridge, which is how LearnHarness learns they were
 	// withdrawn; waiting for them instead would keep this process, and the
 	// pipes it inherited, alive for as long as a learner takes to answer.

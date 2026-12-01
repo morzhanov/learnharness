@@ -33,6 +33,7 @@ import type { CacheRetention } from "@earendil-works/pi-ai";
 import { AUTH_PROVIDER_KEYS } from "./auth-keys.ts";
 import { CLAUDE_CODE_PROVIDER } from "./contracts/claude-code.ts";
 import { CODEX_CLI_PROVIDER } from "./contracts/codex-cli.ts";
+import { AGY_CLI_PROVIDER } from "./contracts/agy-cli.ts";
 import type { ModelRole } from "../../config.ts";
 import type { ChatSettings } from "./contracts/chat.ts";
 import { isSearchEngineId, type SearchEngineId } from "./search.ts";
@@ -169,10 +170,11 @@ export interface ProviderKeyMissing {
 const PROVIDER_KEY_MISSING_TAIL = "key is set — add one in Settings → Keys";
 const CLAUDE_CODE_UNAVAILABLE = "Claude Code is unavailable. Enable and set it up in Settings → Providers.";
 const CODEX_CLI_UNAVAILABLE = "Codex CLI is unavailable. Enable and set it up in Settings → Providers.";
+const AGY_CLI_UNAVAILABLE = "Antigravity CLI is unavailable. Enable and set it up in Settings → Providers.";
 export function providerKeyMissing(provider: string, slots: ModelSlotName[]): ProviderKeyMissing {
 	const label = AUTH_PROVIDER_KEYS.find((p) => p.id === provider)?.label ?? provider;
 	return {
-		error: provider === CLAUDE_CODE_PROVIDER ? CLAUDE_CODE_UNAVAILABLE : provider === CODEX_CLI_PROVIDER ? CODEX_CLI_UNAVAILABLE : `No ${label} ${PROVIDER_KEY_MISSING_TAIL}`,
+		error: provider === CLAUDE_CODE_PROVIDER ? CLAUDE_CODE_UNAVAILABLE : provider === CODEX_CLI_PROVIDER ? CODEX_CLI_UNAVAILABLE : provider === AGY_CLI_PROVIDER ? AGY_CLI_UNAVAILABLE : `No ${label} ${PROVIDER_KEY_MISSING_TAIL}`,
 		code: PROVIDER_KEY_MISSING_CODE,
 		provider,
 		slots,
@@ -543,6 +545,8 @@ export interface UserSettings {
 	claudeCode?: { enabled?: boolean };
 	/** Codex through agent-exec: the same explicit opt-in, off unless set. */
 	codexCli?: { enabled?: boolean };
+	/** Antigravity (`agy`), started directly: the same explicit opt-in. */
+	agyCli?: { enabled?: boolean };
 	agent?: AgentSettings;
 	/** The strong/cheap/vision model slots (model slots wave, 2026-09-20). */
 	models?: ModelsSettings;
@@ -954,6 +958,12 @@ export function sanitizeUserSettings(raw: unknown): UserSettings | null {
 	if (r.codexCli !== undefined) {
 		const raw = r.codexCli;
 		out.codexCli = raw !== null && typeof raw === "object" && !Array.isArray(raw)
+			&& typeof (raw as Record<string, unknown>).enabled === "boolean"
+			? { enabled: (raw as { enabled: boolean }).enabled } : {};
+	}
+	if (r.agyCli !== undefined) {
+		const raw = r.agyCli;
+		out.agyCli = raw !== null && typeof raw === "object" && !Array.isArray(raw)
 			&& typeof (raw as Record<string, unknown>).enabled === "boolean"
 			? { enabled: (raw as { enabled: boolean }).enabled } : {};
 	}

@@ -40,7 +40,7 @@ import { prepareSubmissionImages, prepareSubmissionImageChannels, prepareProblem
 import { preparePluginProblemSubmission, requirePluginProblemTarget, type ProblemTypeResolver } from "./plugin-problems.ts";
 import { providerKeyPresent } from "./keys.ts";
 import { CLAUDE_CODE_PROVIDER } from "../core/contracts/claude-code.ts";
-import { isCliProvider } from "../core/contracts/codex-cli.ts";
+import { isCliProvider } from "../core/contracts/cli-providers.ts";
 import {
 	extractionEnabled,
 	graphToolsEnabled,

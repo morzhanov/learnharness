@@ -11,10 +11,11 @@ import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
 
 import { parseCodexLine } from "../src/agent/codex-cli/events.ts";
 import { agentExecSupportsCodexTools, inspectCodexCliInstallation } from "../src/agent/codex-cli/installation.ts";
-import { descendantsOf, parseStatPpid } from "../src/agent/codex-cli/process-tree.ts";
+import { descendantsOf, parseStatPpid } from "../src/agent/cli-bridge/process-tree.ts";
 import { toCodexPrompt } from "../src/agent/codex-cli/prompt.ts";
 import { codexCliModels, parseCodexModelsCache } from "../src/agent/codex-cli/provider.ts";
-import { CODEX_CLI_PROVIDER, isCliProvider } from "../src/core/contracts/codex-cli.ts";
+import { CODEX_CLI_PROVIDER } from "../src/core/contracts/codex-cli.ts";
+import { isCliProvider } from "../src/core/contracts/cli-providers.ts";
 
 const line = (event: object) => JSON.stringify(event);
 

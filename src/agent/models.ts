@@ -23,6 +23,8 @@ import { createClaudeCodeProvider } from "./claude-code/provider.ts";
 import { streamClaudeCode } from "./claude-code/stream.ts";
 import { createCodexCliProvider } from "./codex-cli/provider.ts";
 import { streamCodexCli } from "./codex-cli/stream.ts";
+import { createAgyCliProvider } from "./agy-cli/provider.ts";
+import { streamAgyCli } from "./agy-cli/stream.ts";
 import { nativeSubscriptionId, nativeSubscriptionModel } from "./subscription-bridge.ts";
 import { nativeSubscriptionStream } from "./subscription-stream.ts";
 
@@ -120,6 +122,7 @@ export function piModels() {
 		}
 		collection.setProvider(createClaudeCodeProvider(streamClaudeCode));
 		collection.setProvider(createCodexCliProvider(streamCodexCli));
+		collection.setProvider(createAgyCliProvider(streamAgyCli));
 	}
 	providerSource?.sync(collection);
 	return collection;

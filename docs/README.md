@@ -6,6 +6,7 @@
 - [Keyboard shortcuts](keyboard.md) — defaults, rebinding, and navigation.
 - [Claude Code](claude-code.md) — use an installed CLI and troubleshoot its connection.
 - [Codex CLI](codex-cli.md) — use Codex through agent-exec; fork-only, text-only, and its limits.
+- [Antigravity CLI](agy-cli.md) — use agy directly; fork-only, takes images, and its three-minute tool limit.
 - [Custom and local models](custom-providers.md) — configure an OpenAI-compatible endpoint.
 - [Context, caching, and costs](compaction-accounting.md) — understand the session meters and advanced cache preferences.
 - [Learning-data skill](../skills/learnharness/SKILL.md) — a read-only guide and standalone readers for local learning records.

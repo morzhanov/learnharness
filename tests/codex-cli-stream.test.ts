@@ -3,7 +3,7 @@
  *
  * The run seam spawns tests/fixtures/codex-cli/fake-agent-exec.mjs, which
  * replays `codex exec --json` lines and calls tools through the real MCP proxy
- * (scripts/codex-mcp-proxy.cjs) and the real loopback bridge, so the process
+ * (scripts/cli-mcp-proxy.cjs) and the real loopback bridge, so the process
  * plumbing — argv, prompt files, stdout lines, held tool calls, exit, kill —
  * runs end to end without codex or a model.
  */
@@ -23,7 +23,8 @@ import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
 import { CodexCliError } from "../src/agent/codex-cli/constants.ts";
 import { CodexLaunchError, createAgentExecLauncher, type RunAgentExec } from "../src/agent/codex-cli/launch.ts";
 import { codexCliModels, createCodexCliProvider } from "../src/agent/codex-cli/provider.ts";
-import { createCodexCliStreamFunction, intentGraceMs, toAgentExecArgs } from "../src/agent/codex-cli/stream.ts";
+import { batchGraceMs } from "../src/agent/cli-bridge/process.ts";
+import { createCodexCliStreamFunction, toAgentExecArgs } from "../src/agent/codex-cli/stream.ts";
 import { createWorkerRequestScope } from "../src/agent/worker-request-admission.ts";
 
 const FAKE_AGENT_EXEC = fileURLToPath(new URL("./fixtures/codex-cli/fake-agent-exec.mjs", import.meta.url));
@@ -188,7 +189,7 @@ test("a tool call ends the request, and its result continues the same process", 
 	assert.equal(calls.length, 1, "one process served both requests");
 	const config = JSON.parse(calls[0]!.mcpConfig!) as { mcpServers: Record<string, { command: string; args: string[]; env: Record<string, string> }> };
 	assert.deepEqual(Object.keys(config.mcpServers), ["learnharness"]);
-	assert.match(config.mcpServers.learnharness!.args[0]!, /scripts\/codex-mcp-proxy\.cjs$/);
+	assert.match(config.mcpServers.learnharness!.args[0]!, /scripts\/cli-mcp-proxy\.cjs$/);
 	await assertCleanedUp(calls[0]!);
 });
 
@@ -219,9 +220,9 @@ test("what codex writes while a call is waiting is not part of the reply", async
 });
 
 test("a call codex never announced is still admitted, after the grace period", async (t) => {
-	const previous = intentGraceMs.current;
-	intentGraceMs.current = 150;
-	t.after(() => { intentGraceMs.current = previous; });
+	const previous = batchGraceMs.current;
+	batchGraceMs.current = 150;
+	t.after(() => { batchGraceMs.current = previous; });
 	const { run } = createFakeRun(t, [call("read", { path: "a" }, { announce: false }), { fake: "hold" }]);
 
 	const first = await runTurn(createCodexCliStreamFunction(run), [HI]);
@@ -356,7 +357,7 @@ test("agent-exec dying while a call is held is reported on the next request, and
 
 	const second = await runTurn(streamFunction, [HI, first, toToolResult(toolCall, "A")]);
 	assert.equal(second.stopReason, "error");
-	assert.equal(second.errorMessage, "codex withdrew a tool call that was waiting for its result");
+	assert.equal(second.errorMessage, "agent-exec withdrew a tool call that was waiting for its result");
 	assert.equal(calls.length, 1, "the failure is reported, not hidden behind a silent replay");
 });
 
