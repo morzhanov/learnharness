@@ -68,6 +68,9 @@ for (const secret of ["auth.json", ...subscriptionSecrets, ".env", ".env.local"]
 // Copy it explicitly: external plugin entries must be loaded by native Node,
 // not interpreted as build-time imports by webpack/Turbopack.
 copyTree(path.join(ROOT, "scripts", "plugin-loader.cjs"), path.join(STANDALONE, "scripts", "plugin-loader.cjs"));
+// Likewise the MCP server codex launches to reach the tools of this app:
+// started by path as its own Node process, never imported.
+copyTree(path.join(ROOT, "scripts", "codex-mcp-proxy.cjs"), path.join(STANDALONE, "scripts", "codex-mcp-proxy.cjs"));
 try {
 	const core = path.join(ROOT, "core-plugins"), packagedCore = path.join(STANDALONE, "core-plugins");
 	validateCorePackages(ROOT, core);
@@ -103,6 +106,7 @@ for (const extra of ["plugins", "dist", path.join("node_modules", "electron")]) 
 //    agent reads them from disk at request time).
 for (const asset of [
 	path.join("scripts", "plugin-loader.cjs"),
+	path.join("scripts", "codex-mcp-proxy.cjs"),
 	path.join("public", "plugin-loader.js"),
 	path.join("src", "agent", "system-prompt.md"),
 	path.join("src", "agent", "prompts", "teacher", "20-teaching.md"),
