@@ -42,6 +42,10 @@ npm run dev -- -H 0.0.0.0     # then browse to http://<this machine's IP>:3000
 
 The API accepts `localhost` and IP addresses as the host name. To use any other name (`mymac.local`, a reverse-proxy domain), list it in `LH_ALLOWED_HOSTS`. Browser writes must come from the same origin as the page.
 
+Behind a reverse proxy that terminates TLS, the proxy must pass the `Host` header through and send `X-Forwarded-Proto: https` (Caddy and nginx's usual proxy settings do both); otherwise the page's `https://` origin does not match what the server sees and writes are refused as cross-site. The no-login warning above applies to everyone who can reach the proxy.
+
+`GET /health` answers `{"status":"ok"}` for a supervisor or an uptime check. It carries no data and sits outside `/api`, so it needs no allowed host name.
+
 ## Configuration
 
 Nonsecret settings are deltas in `<data root>/settings.json`; absent values resolve through `src/core/settings.ts` and `settings-resolution.ts`. Models and role overrides are settings, not environment variables. [Prompt overrides](../src/agent/prompts/README.md) live under `<data root>/prompts/` and require explicit enable switches.
