@@ -30,6 +30,33 @@
 	outline: none;
 }
 
+/* The pointer law (owner, 2026-12-02): whatever can be clicked shows the
+   hand, not the arrow. Tailwind v4's preflight dropped v3's
+   `button { cursor: pointer }`, so every button in the app (and in plugin
+   views, which render into the same document) fell back to the UA arrow.
+   In the base layer so a component's explicit cursor utility
+   (cursor-not-allowed, cursor-default) still wins; disabled controls keep
+   the arrow. */
+@layer base {
+	:is(
+		button,
+		select,
+		summary,
+		input:is([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+		[role="button"],
+		[role="tab"],
+		[role="menuitem"],
+		[role="menuitemcheckbox"],
+		[role="menuitemradio"],
+		[role="option"],
+		[role="switch"],
+		[role="checkbox"],
+		[role="radio"]
+	):not(:disabled, [aria-disabled="true"]) {
+		cursor: pointer;
+	}
+}
+
 /* Palette (owner's hexes): main #141414, raised #1C1C1C, edges #434343.
    Mono chrome = JetBrains Mono; prose = Source Sans 3; titles = CMU Serif.
    Dark is the default variant (:root) and the `.dark` class on <html>.
