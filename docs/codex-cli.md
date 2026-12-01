@@ -20,7 +20,9 @@ agent-exec must be new enough to give codex MCP tools (the `--mcp-tool-timeout` 
 | `default` | `codex exec` with no `--model`: whatever your codex configuration selects |
 | any other id | that id, passed to `codex exec --model` unchanged |
 
-The list is static, in [`provider.ts`](../src/agent/codex-cli/provider.ts). Codex decides which ids the signed-in account may use; an id it rejects fails the turn with codex's own message.
+The other ids are the models codex's own picker shows, read from the list codex caches in `~/.codex/models_cache.json` (or `$CODEX_HOME`). The file is read once, when the server starts: after codex learns of new models, restart LearnHarness to see them. Without a readable cache only `default` is offered. Codex decides which ids the signed-in account may use; an id it rejects fails the turn with codex's own message.
+
+Pin an explicit id for a slot or role rather than `default` if you also use codex for other work: `default` follows your codex configuration, so changing the model there changes it here.
 
 Limits of these models:
 

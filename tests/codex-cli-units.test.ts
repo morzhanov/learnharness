@@ -13,7 +13,7 @@ import { parseCodexLine } from "../src/agent/codex-cli/events.ts";
 import { agentExecSupportsCodexTools, inspectCodexCliInstallation } from "../src/agent/codex-cli/installation.ts";
 import { descendantsOf, parseStatPpid } from "../src/agent/codex-cli/process-tree.ts";
 import { toCodexPrompt } from "../src/agent/codex-cli/prompt.ts";
-import { CODEX_CLI_MODELS } from "../src/agent/codex-cli/provider.ts";
+import { codexCliModels, parseCodexModelsCache } from "../src/agent/codex-cli/provider.ts";
 import { CODEX_CLI_PROVIDER, isCliProvider } from "../src/core/contracts/codex-cli.ts";
 
 const line = (event: object) => JSON.stringify(event);
@@ -92,9 +92,28 @@ test("process tree: descendants come from one /proc snapshot, parents first", ()
 	assert.deepEqual(descendantsOf(99, parents), [99]);
 });
 
+test("models: codex's own list, as its picker shows it, behind `default`", () => {
+	const cache = { fetched_at: "2026-12-01T00:00:00Z", models: [
+		{ slug: "gpt-6.2-sol", display_name: "GPT-6.2-Sol", visibility: "list", context_window: 500000 },
+		{ slug: "gpt-reserve", display_name: "GPT-Reserve", visibility: "hide" },
+		{ slug: "gpt-6-luna", display_name: "  ", visibility: "list" },
+		{ slug: "gpt-6.2-sol", display_name: "Duplicate", visibility: "list" },
+		{ slug: "default", display_name: "Shadows the built-in entry", visibility: "list" },
+		{ slug: "--model", display_name: "Not an id", visibility: "list" },
+		{ slug: 7, visibility: "list" },
+		null,
+	] };
+	assert.deepEqual(parseCodexModelsCache(cache), [{ id: "gpt-6.2-sol", name: "GPT-6.2-Sol" }, { id: "gpt-6-luna", name: "gpt-6-luna" }]);
+	for (const unexpected of [null, undefined, "text", [], {}, { models: "none" }]) assert.deepEqual(parseCodexModelsCache(unexpected), []);
+
+	assert.deepEqual(codexCliModels(() => parseCodexModelsCache(cache)).map((model) => [model.id, model.name]),
+		[["default", "Codex default"], ["gpt-6.2-sol", "GPT-6.2-Sol"], ["gpt-6-luna", "gpt-6-luna"]]);
+	assert.deepEqual(codexCliModels(() => []).map((model) => model.id), ["default"], "no cache, no guessed ids");
+});
+
 test("provider: text-only models with no price and no thinking level to pick", () => {
-	assert.equal(CODEX_CLI_MODELS[0]?.id, "default");
-	for (const model of CODEX_CLI_MODELS) {
+	assert.equal(codexCliModels()[0]?.id, "default");
+	for (const model of codexCliModels()) {
 		assert.equal(model.provider, CODEX_CLI_PROVIDER);
 		assert.deepEqual(model.input, ["text"]);
 		assert.equal(model.reasoning, false);

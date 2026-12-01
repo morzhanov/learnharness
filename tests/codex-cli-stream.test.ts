@@ -22,7 +22,7 @@ import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
 
 import { CodexCliError } from "../src/agent/codex-cli/constants.ts";
 import { CodexLaunchError, createAgentExecLauncher, type RunAgentExec } from "../src/agent/codex-cli/launch.ts";
-import { CODEX_CLI_MODELS, createCodexCliProvider } from "../src/agent/codex-cli/provider.ts";
+import { codexCliModels, createCodexCliProvider } from "../src/agent/codex-cli/provider.ts";
 import { createCodexCliStreamFunction, intentGraceMs, toAgentExecArgs } from "../src/agent/codex-cli/stream.ts";
 import { createWorkerRequestScope } from "../src/agent/worker-request-admission.ts";
 
@@ -46,9 +46,9 @@ function getFlagValue(args: string[], flag: string): string | undefined {
 	return args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined;
 }
 
-function getModel(id = "default") {
-	const model = CODEX_CLI_MODELS.find((candidate) => candidate.id === id);
-	assert.ok(model, `no codex model ${id}`);
+function getModel() {
+	const [model] = codexCliModels();
+	assert.ok(model?.id === "default");
 	return model;
 }
 

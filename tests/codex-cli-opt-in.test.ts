@@ -23,7 +23,7 @@ const { readSettings, writeSettings } = await import("../src/store/settings.ts")
 const { chatStore } = await import("../src/store/chats.ts");
 const { jobStore } = await import("../src/store/jobs.ts");
 const { createJobRunner } = await import("../src/agent/subagents/runner.ts");
-const { CODEX_CLI_MODELS } = await import("../src/agent/codex-cli/provider.ts");
+const { codexCliModels } = await import("../src/agent/codex-cli/provider.ts");
 
 function setup(t: TestContext) {
 	const previous = readSettings();
@@ -71,7 +71,7 @@ test("default off even with agent-exec installed; the section toggles availabili
 	assert.equal(codexCliEnabled(), true); assert.equal(codexCliAvailable(), true);
 	assert.equal(providerKeyPresent("codex-cli"), true);
 	const listed = modelCatalog().models.filter((m) => m.provider === "codex-cli");
-	assert.deepEqual(listed.map((m) => m.id).sort(), CODEX_CLI_MODELS.map((m) => m.id).sort());
+	assert.deepEqual(listed.map((m) => m.id).sort(), codexCliModels().map((m) => m.id).sort());
 	for (const model of listed) {
 		assert.equal(model.cost, null, "CLI billing is never shown as a price");
 		assert.equal(model.contextWindow, null); assert.equal(model.maxTokens, null);
@@ -97,7 +97,7 @@ test("a saved codex background job is refused before model execution while opt-i
 	const job = jobStore.createJob({ kind: "research", chatId: chat.id, toolCallId: "codex-off-job" });
 	let calls = 0;
 	const runner = createJobRunner({ chatStore, jobStore, deliver: async () => {},
-		engineFor: () => ({ model: CODEX_CLI_MODELS[0]!, streamFn: () => { calls++; assert.fail("must not run a disabled CLI model"); } }),
+		engineFor: () => ({ model: codexCliModels()[0]!, streamFn: () => { calls++; assert.fail("must not run a disabled CLI model"); } }),
 		providerKeyMissing: (provider, tier) => providerKeyPresent(provider) ? null : providerKeyMissing(provider, [tier]),
 	});
 	await runner.runJob(job.id, { question: "Synthetic fixture only" });
