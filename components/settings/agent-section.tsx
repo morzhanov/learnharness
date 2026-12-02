@@ -71,6 +71,7 @@ import {
 	type AgentSettings,
 	type CompactionSettings,
 	type GraphSettings,
+	type BackgroundModelRole,
 	type ModelSlotName,
 	type ModelsSettings,
 	type SearchEngineId,
@@ -237,6 +238,27 @@ export function composeSlotModel(
 		...(provider && id ? { model: { provider, id } } : prev?.model ? { model: prev.model } : {}),
 		...(thinking ? { thinkingLevel: thinking as ThinkingLevel } : {}),
 	};
+	return next;
+}
+
+/** Compose: one background role's model/thinking override in the agent
+ *  section (agent.models[role]). Empty model and thinking = no override:
+ *  the role follows its tier's slot again. Pure — exported for tests. */
+export function composeRoleModel(
+	agent: AgentSettings | undefined,
+	role: BackgroundModelRole,
+	provider: string,
+	id: string,
+	thinking: string,
+): AgentSettings {
+	const models = { ...agent?.models };
+	if (!provider && !id && !thinking) delete models[role];
+	else models[role] = {
+		...(provider && id ? { model: { provider, id } } : models[role]?.model ? { model: models[role]!.model } : {}),
+		...(thinking ? { thinkingLevel: thinking as ThinkingLevel } : {}),
+	};
+	const next: AgentSettings = { ...agent, models };
+	if (Object.keys(models).length === 0) delete next.models;
 	return next;
 }
 
@@ -413,7 +435,7 @@ export function AgentSection({
 	const [switchError, setSwitchError] = useState<string | null>(null);
 	/** One open dropdown for the whole section: which slot (or the search
 	 *  row), which kind. */
-	const [openMenu, setOpenMenu] = useState<{ target: ModelSlotName | "search"; kind: "model" | "thinking" | "engine" | "cache" } | null>(null);
+	const [openMenu, setOpenMenu] = useState<{ target: ModelSlotName | "search" | "figures"; kind: "model" | "thinking" | "engine" | "cache" } | null>(null);
 	const [advancedModels, setAdvancedModels] = useState(false);
 	const [workerConcurrencyError, setWorkerConcurrencyError] = useState<string | null>(null);
 	const menuAnchorRef = useRef<HTMLSpanElement>(null);
@@ -739,6 +761,94 @@ export function AgentSection({
 						</SettingsRow>
 					);
 				})}
+				{/* FIGURES (owner, 2026-12-02): the figure maker (the tutor's
+				    drawn figures, and plugins that draw through it) may run on
+				    its own model — the schema always allowed a per-role override
+				    (agent.models.visualMaker); this row is its screen. Unset =
+				    the Vision slot's model. */}
+				{(() => {
+					const override = agent?.models?.visualMaker;
+					const modelId = override?.model?.id ?? "";
+					const provider = override?.model?.provider ?? "";
+					const thinking = override?.thinkingLevel ?? "";
+					const coord = override?.model ?? slots?.vision?.model;
+					const chosen = coord ? catalog?.find((m) => m.id === coord.id && m.provider === coord.provider) : undefined;
+					const levels = chosen ? chosen.supportedLevels : THINKING_LEVELS;
+					const menu = openMenu?.target === "figures" ? openMenu.kind : null;
+					const save = (nextProvider: string, nextId: string, nextThinking: string) => {
+						void onSectionChange(composeRoleModel(agent, "visualMaker", nextProvider, nextId, nextThinking));
+						setOpenMenu(null);
+					};
+					return (
+						<SettingsRow label="Figures" hint="The assistant that draws figures; the Vision model unless you choose one" testid="role-row-figures">
+							<span ref={menu ? menuAnchorRef : undefined} className={`relative flex items-center gap-2 ${advancedModels ? "shrink-0" : ""}`}>
+								<MenuTrigger
+									value={modelId ? prettyModel(modelId) : ""}
+									hint={modelId ? `${provider}:${modelId}` : undefined}
+									emptyLabel="Vision"
+									ariaLabel="Figures model"
+									testid="role-model-figures"
+									open={menu === "model"}
+									onClick={() => setOpenMenu(menu === "model" ? null : { target: "figures", kind: "model" })}
+									widthClass="min-w-20"
+								/>
+								<MenuTrigger
+									value={thinking || (modelId && chosen ? defaultOrderLevel(levels) : "")}
+									emptyLabel="—"
+									ariaLabel="Figures thinking"
+									testid="role-thinking-figures"
+									open={menu === "thinking"}
+									disabled={!modelId}
+									onClick={() => setOpenMenu(menu === "thinking" ? null : { target: "figures", kind: "thinking" })}
+									widthClass="w-20"
+								/>
+								{advancedModels && <span className="w-40" aria-hidden />}
+								{menu === "model" && (
+									<MenuShell
+										preferredSide="down"
+										anchorTestid="role-model-figures"
+										testid="role-model-menu-figures"
+										onClose={() => { setOpenMenu(null); return "closed"; }}
+										menuClass="flex w-[22rem] flex-col rounded-xl border border-border bg-card p-2 text-xs shadow-xl"
+									>
+										<button
+											type="button"
+											data-testid="role-model-figures-vision"
+											onClick={() => save("", "", "")}
+											className={`mb-1 flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-muted ${modelId ? "" : "bg-muted/60"}`}
+										>
+											<span>Same as Vision</span>
+											{!modelId && <span aria-hidden className="text-muted-foreground">✓</span>}
+										</button>
+										<ModelMenuList
+											models={catalog ?? undefined}
+											effectiveId={modelId}
+											effectiveProvider={provider}
+											vision
+											onPick={(entry) => save(entry.provider, entry.id, populateLevel(thinking || undefined, entry.supportedLevels) ?? "")}
+											footer="Draws the figures in sessions and in lesson notes"
+										/>
+									</MenuShell>
+								)}
+								{menu === "thinking" && (
+									<MenuShell
+										preferredSide="down"
+										anchorTestid="role-thinking-figures"
+										testid="role-thinking-menu-figures"
+										onClose={() => { setOpenMenu(null); return "closed"; }}
+										menuClass="flex w-44 flex-col gap-0.5 rounded-xl border border-border bg-card p-2 text-xs shadow-xl"
+									>
+										<ThinkingMenuList
+											levels={levels.map(String)}
+											effectiveLevel={thinking || (chosen ? defaultOrderLevel(levels) : undefined)}
+											onPick={(level) => save(provider, modelId, level)}
+										/>
+									</MenuShell>
+								)}
+							</span>
+						</SettingsRow>
+					);
+				})()}
 				<ModelCatalogRefreshRow />
 				<SettingsRow
 					label="Concurrent worker requests"

@@ -13,6 +13,7 @@ import { BUILTIN_THEMES, DEFAULT_THEME } from "../src/core";
 import {
 	composePromptSwitch,
 	composeSearchEngine,
+	composeRoleModel,
 	composeSlotModel,
 	composeTool,
 	composeWorkerRequestConcurrency,
@@ -471,5 +472,21 @@ describe("composeQuizMechanics (the segmented control's write)", () => {
 			assert.equal(after.tools?.research, false, "the research toggle carries verbatim");
 			assert.deepEqual(after.prompts, before.prompts, "the prompts map carries verbatim");
 		}
+	});
+});
+
+describe("composeRoleModel — the Figures row (owner, 2026-12-02)", () => {
+	it("sets the figure maker's model and level, keeps the rest of the agent section, and clears back to the Vision slot", () => {
+		const before: AgentSettings = { tools: { research: false }, models: { extractor: { thinkingLevel: "low" } } };
+		const set = composeRoleModel(before, "visualMaker", "claude-code", "opus", "medium");
+		assert.deepEqual(set.models?.visualMaker, { model: { provider: "claude-code", id: "opus" }, thinkingLevel: "medium" });
+		assert.deepEqual(set.models?.extractor, { thinkingLevel: "low" }, "other roles' overrides carry");
+		assert.equal(set.tools?.research, false, "the rest of the section carries");
+		const level = composeRoleModel(set, "visualMaker", "claude-code", "opus", "high");
+		assert.deepEqual(level.models?.visualMaker, { model: { provider: "claude-code", id: "opus" }, thinkingLevel: "high" });
+		const cleared = composeRoleModel(level, "visualMaker", "", "", "");
+		assert.equal(cleared.models?.visualMaker, undefined, "Same as Vision: no override");
+		assert.deepEqual(cleared.models, { extractor: { thinkingLevel: "low" } });
+		assert.equal("models" in composeRoleModel({ models: { visualMaker: { thinkingLevel: "low" } } }, "visualMaker", "", "", ""), false, "an emptied map is dropped");
 	});
 });

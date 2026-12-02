@@ -199,11 +199,17 @@ describe("AgentSection (thin SSR)", () => {
 		// carries a Default row (menu-default testid is retired).
 		assert.equal((html.match(/>Default<\/span>/g) ?? []).length, 0, "no Default trigger");
 		assert.ok(!html.includes('data-testid="menu-default"'), "no Default row");
-		assert.equal((html.match(/>—<\/span>/g) ?? []).length, 6, "three slots × two — triggers");
-		// the per-role rows are GONE (slots-only)
+		// three slots × two — triggers, plus the Figures row's effort trigger
+		// (its model trigger reads "Vision" when unset).
+		assert.equal((html.match(/>—<\/span>/g) ?? []).length, 7, "three slots × two — triggers + the Figures effort");
+		// the per-role rows are GONE (slots-only)…
 		for (const role of ["researcher", "demoBuilder", "visualMaker"]) {
 			assert.ok(!html.includes(`data-testid="role-row-${role}"`), `${role} retired`);
 		}
+		// …with one amendment (owner, 2026-12-02): the figure maker has its
+		// own row, following the Vision slot until a model is chosen.
+		assert.ok(html.includes('data-testid="role-row-figures"'), "the Figures row");
+		assert.ok(html.includes(">Vision</span>"), "unset Figures reads Vision");
 		assert.ok(html.includes('data-testid="group-models"'), "Models sub-group");
 		assert.ok(html.includes('data-testid="group-tools"'), "Tools sub-group");
 		assert.ok(html.includes('data-testid="group-prompts"'), "System prompts sub-group");
