@@ -72,7 +72,7 @@ import { PluginGraphActions } from "@/components/plugin-chrome";
 import { SettingsSlider as SettingSlider } from "@/components/settings/controls";
 import Link from "next/link";
 import { FileTextIcon, ListTreeIcon, Loader2Icon, SearchIcon, SettingsIcon, WaypointsIcon } from "lucide-react";
-import { graphFolderIds, graphFolderVisibleIds, incrementalLayout, propositionSessionHref, type GraphCostSummary, type GraphNode, type GraphSnapshot } from "@/src/core";
+import { folderTrail, graphFolderIds, graphFolderVisibleIds, incrementalLayout, propositionSessionHref, sourceFileLabel, type GraphCostSummary, type GraphNode, type GraphSnapshot } from "@/src/core";
 import { planCostLabel } from "@/components/usage-format";
 import { CLUSTER_LIGHTNESS, GraphCanvasRenderer, type GraphRenderSettings } from "./graph-canvas.ts";
 import { useAppearance } from "@/components/settings/appearance";
@@ -627,6 +627,18 @@ function GraphSettingsControl({
 							    the Background colors switch above — labels follow
 							    their own clusterLabels toggle. Size is screen px
 							    (constant at any zoom, unlike node labels). */}
+							{/* Folder hierarchy (owner, 2026-12-02): group the map by
+							    the Sources folders — on by default; off = one group
+							    per source, the flat picture. */}
+							<label className="flex cursor-pointer items-center justify-between text-[11px] text-muted-foreground">
+								<span>Group by folders</span>
+								<input
+									type="checkbox"
+									checked={settings.groupByFolders}
+									onChange={(e) => changeSettings((cur) => ({ ...cur, groupByFolders: e.target.checked }))}
+									className="accent-primary"
+								/>
+							</label>
 							<label className="flex cursor-pointer items-center justify-between text-[11px] text-muted-foreground">
 								<span>Cluster labels</span>
 								<input
@@ -636,6 +648,20 @@ function GraphSettingsControl({
 									className="accent-primary"
 								/>
 							</label>
+							{/* Folder hierarchy (owner, 2026-12-02): one label toggle
+							    per level, under the Cluster labels switch. */}
+							{(["galaxy", "system", "planet"] as const).map((level) => (
+								<label key={level} className={`flex cursor-pointer items-center justify-between pl-3 text-[11px] text-muted-foreground ${settings.clusterLabels && settings.groupByFolders ? "" : "opacity-50"}`}>
+									<span>{level === "galaxy" ? "Top-folder labels" : level === "system" ? "Subfolder labels" : "Innermost labels"}</span>
+									<input
+										type="checkbox"
+										disabled={!settings.clusterLabels || (!settings.groupByFolders && level !== "planet")}
+										checked={settings.regionLabelLevels[level]}
+										onChange={(e) => changeSettings((cur) => ({ ...cur, regionLabelLevels: { ...cur.regionLabelLevels, [level]: e.target.checked } }))}
+										className="accent-primary"
+									/>
+								</label>
+							))}
 							<SettingSlider
 								label="Cluster label size"
 								disabled={!settings.clusterLabels}
@@ -1182,6 +1208,9 @@ export function GraphView({
 		}, 250);
 	});
 	useServerResync(() => readPipelineStatus());
+	// The folder hierarchy was reorganized (owner, 2026-12-02): the server
+	// laid the map out again (or relabeled it) — refetch the snapshot.
+	useServerEvent("layout-changed", () => setRefreshTick((t) => t + 1));
 	useEffect(() => {
 		readPipelineStatus();
 		return () => {
@@ -1453,6 +1482,8 @@ export function GraphView({
 			logicalEdges: snapshot.logicalEdges.map((e) => ({ from: e.from, to: e.to })),
 			impLinks: snapshot.impLinks,
 			clusters: snapshot.clusters.map((c) => ({ id: c.id, label: c.label, members: c.members })),
+			// Folder hierarchy (owner, 2026-12-02): on by default; off = flat.
+			...(settings.groupByFolders && snapshot.regions ? { regions: snapshot.regions } : {}),
 			colors: {
 				node: tokenHex(NODE_COLOR_TOKEN),
 				edge: tokenHex("--muted-foreground"),
@@ -1463,7 +1494,7 @@ export function GraphView({
 			// Match the app typography (Geist via the body's stack).
 			fontFamily: getComputedStyle(document.body).fontFamily,
 		});
-	}, [snapshot, isEmpty, resolvedMode, colors]);
+	}, [snapshot, isEmpty, resolvedMode, colors, settings.groupByFolders]);
 
 	// Feed #2 — settings: just marks the frame dirty. No rebuild, no
 	// re-layout, no camera touch (the whole point of the new renderer).
@@ -1674,36 +1705,55 @@ export function GraphView({
 					<NodeCardText name={selected.node.name} statement={selected.node.statement} />
 					{selected.sourceIds.length > 0 ? (
 						<div className="mt-3 flex flex-col gap-1">
-							<div className="text-xs text-muted-foreground">Sessions</div>
+							{/* "Sources" (owner, 2026-12-02): sessions AND imported
+							    notes, each under the folders it is filed in — the
+							    trail ("Math Foundations › Algebra › Logarithms")
+							    says which lesson an item belongs to. */}
+							<div className="text-xs text-muted-foreground">Sources</div>
 							{selected.sourceIds.map((sourceId) => {
-								// An imported-notes file: a STATIC entry — the path,
-								// plain text, never a link (no session to open).
-								if (snapshot?.fileSources?.[sourceId] !== undefined) {
+								// An imported-notes file: a STATIC entry — its display
+								// name (the raw path on hover), never a link (no session
+								// to open). A session: its title, deep-linkable.
+								const filePath = snapshot?.fileSources?.[sourceId];
+								const name = filePath !== undefined ? organization?.placements[sourceId]?.name ?? sourceFileLabel(filePath) : snapshot?.sessions[sourceId] ?? sourceId;
+								// The folders it is filed in; a last folder named like the
+								// row itself (a lesson's notes in the lesson's folder) is
+								// not repeated.
+								const folders = organization ? folderTrail(organization, sourceId) : [];
+								if (folders.at(-1) === name) folders.pop();
+								const trailLine = folders.length ? <div className="truncate px-2 text-[11px] text-muted-foreground">{folders.join(" › ")}</div> : null;
+								if (filePath !== undefined) {
 									return (
-										<div key={sourceId} className="flex items-center gap-1.5">
-											<FileTextIcon className="size-3.5 shrink-0 text-muted-foreground" />
-											<span className="min-w-0 flex-1 truncate px-2 py-1.5 text-sm text-muted-foreground">
-												{snapshot.fileSources[sourceId]}
-											</span>
+										<div key={sourceId} className="flex flex-col" title={filePath}>
+											<div className="flex items-center gap-1.5">
+												<FileTextIcon className="size-3.5 shrink-0 text-muted-foreground" />
+												<span className="min-w-0 flex-1 truncate px-2 py-1.5 text-sm text-muted-foreground">
+													{name}
+												</span>
+											</div>
+											{trailLine}
 										</div>
 									);
 								}
 								// A real session: deep-linkable provenance.
 								return (
-									<div key={sourceId} className="flex items-center gap-1.5">
-										<Link
-											href={propositionSessionHref(selected.node, sourceId)}
-											scroll={false}
-											className="min-w-0 flex-1 truncate rounded-md px-2 py-1.5 text-sm text-foreground transition-colors hover:bg-accent"
-										>
-											{snapshot?.sessions[sourceId] ?? sourceId}
-										</Link>
+									<div key={sourceId} className="flex flex-col">
+										<div className="flex items-center gap-1.5">
+											<Link
+												href={propositionSessionHref(selected.node, sourceId)}
+												scroll={false}
+												className="min-w-0 flex-1 truncate rounded-md px-2 py-1.5 text-sm text-foreground transition-colors hover:bg-accent"
+											>
+												{name}
+											</Link>
+										</div>
+										{trailLine}
 									</div>
 								);
 							})}
 						</div>
 					) : (
-						<div className="mt-3 text-xs text-muted-foreground">No sessions recorded.</div>
+						<div className="mt-3 text-xs text-muted-foreground">No sources recorded.</div>
 					)}
 				</div>
 			)}

@@ -68,6 +68,8 @@ import { MIN_CLUSTER_SIZE } from "./clusters.ts";
 import { formatChainLine } from "./chains.ts";
 import { attachImpToCommunities, birthSessionOf, birthSessionPartition } from "./session-clusters.ts";
 import { sourceFileLabel } from "./source-label.ts";
+import { sourceRegions } from "./source-regions.ts";
+import type { SourceOrganization } from "./source-organization.ts";
 import type { ChatStore, GraphStore } from "./ports.ts";
 
 /** The storage ports every graph operation needs, passed explicitly. */
@@ -507,8 +509,12 @@ export function deriveView(graph: DerivedGraph): {
 // ─── the /api/graph payload ──────────────────────────────────────────────────
 
 /** Everything the home graph view needs, in one fetch (shape: contracts). */
-export function graphSnapshot(deps: GraphDeps, sourceNames: Readonly<Record<string, string>> = {}): GraphSnapshot {
+export function graphSnapshot(deps: GraphDeps, organization?: SourceOrganization): GraphSnapshot {
 	const graph = getGraph(deps.graphStore);
+	// Display names (the Sources screen's rename) label imported files; the
+	// organization also gives the folder hierarchy (owner, 2026-12-02).
+	const sourceNames: Record<string, string> = {};
+	for (const [id, placement] of Object.entries(organization?.placements ?? {})) if (placement.name !== undefined) sourceNames[id] = placement.name;
 	// The canvas-facing lossy image: propositions + derived implication
 	// nodes, untyped arrows. `chains` (the stored truth) ride along for
 	// the chain table — it reads the truth, never the derived fan-out,
@@ -567,17 +573,14 @@ export function graphSnapshot(deps: GraphDeps, sourceNames: Readonly<Record<stri
 	// PROPOSITIONS ONLY (owner, 2026-09-30): derived implication nodes
 	// never partition — the stored world clusters, its image follows.
 	const communities = birthSessionPartition(graph.nodes);
+	// Display names never replace the original provenance path.
+	const labelOf = (sourceId: string): string | null => {
+		const file = fileSources[sourceId];
+		return sessions[sourceId] ?? (file === undefined ? null : sourceNames[sourceId] ?? sourceFileLabel(file));
+	};
 	const clusters: Cluster[] = communities
 		.filter((community) => community.members.length >= MIN_CLUSTER_SIZE)
-		.map((community) => {
-			// Display names never replace the original provenance path.
-			const file = fileSources[community.id];
-			return {
-				id: community.id,
-				label: sessions[community.id] ?? (file === undefined ? null : sourceNames[community.id] ?? sourceFileLabel(file)),
-				members: community.members,
-			};
-		});
+		.map((community) => ({ id: community.id, label: labelOf(community.id), members: community.members }));
 	// IMP-NODE CLUSTER ASSIGNMENT (owner, 2026-09-30): majority among the
 	// premises' birth sessions, ties to the chain's own birth — attached
 	// AFTER the hull filter so a two-proposition community + its bundle
@@ -602,6 +605,7 @@ export function graphSnapshot(deps: GraphDeps, sourceNames: Readonly<Record<stri
 		fileSources,
 		nodeSessions,
 		clusters,
+		...(organization ? { regions: sourceRegions(graph, organization, labelOf) } : {}),
 		...(Object.keys(positions).length > 0 ? { positions } : {}),
 	};
 }

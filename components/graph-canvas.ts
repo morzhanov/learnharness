@@ -72,6 +72,12 @@ import {
 	type GraphRenderSettings,
 	type LayoutNode,
 	type Position,
+	MIN_CLUSTER_SIZE,
+	regionCuts,
+	regionLevels,
+	regionPullLayers,
+	type Region,
+	type RegionLevelKind,
 } from "@/src/core";
 
 export type { GraphRenderSettings };
@@ -147,6 +153,10 @@ export interface CanvasData {
 	 *  the premises/conclusion midpoint (owner, 2026-09-30). */
 	impLinks?: ReadonlyArray<{ id: string; premises: ReadonlyArray<string>; conclusion: string }>;
 	clusters: CanvasCluster[];
+	/** The folder hierarchy (owner, 2026-12-02): when present, regions are
+	 *  tinted per planet, named per level on zoom bands, and pulled nested;
+	 *  `clusters` is then unused. Absent = the flat picture. */
+	regions?: Region[];
 	colors: CanvasColors;
 	/** Body font family (labels must match the app typography). */
 	fontFamily: string;
@@ -442,6 +452,75 @@ export function labelAlpha(
 	return clamp01(1 - (ratio - labelZoom) / span);
 }
 
+/** How far apart the hierarchy's label bands sit (folder hierarchy, owner
+ *  2026-12-02): each level's gate is the finer one's × this. With the 0.5
+ *  fade span a label holds full opacity from 1.5× its gate to the next
+ *  gate; ≥ 1.5 keeps every band able to reach full opacity. */
+export const REGION_BAND_STEP = 2.5;
+
+/**
+ * Label opacity per zoom band: [node labels, finest level, …, coarsest
+ * level]. Gates g_k = labelZoom × step^k; band k is the difference of two
+ * adjacent gates' labelAlpha, so the bands always sum to 1 and never go
+ * negative — every zoom shows exactly one band at full opacity, or two
+ * cross-fading. With one level it is today's pair: [labelAlpha, 1 − it].
+ */
+export function bandAlphas(ratio: number, labelZoom: number, levels: number, step = REGION_BAND_STEP): number[] {
+	const gate = (k: number) => labelZoom * step ** k;
+	const alphas = [labelAlpha(ratio, gate(0))];
+	for (let k = 1; k < levels; k++) alphas.push(clamp01(labelAlpha(ratio, gate(k)) - labelAlpha(ratio, gate(k - 1))));
+	alphas.push(clamp01(1 - labelAlpha(ratio, gate(Math.max(levels - 1, 0)))));
+	return alphas;
+}
+
+/** A region label as the draw pass places it: centroid, hue, zoom bands, size. */
+interface RegionLabelMeta { id: string; label: string | null; lines: string[] | null; cx: number; cy: number; hue: number; kind: RegionLevelKind; bands: number[]; scale: number; size: number }
+
+/** A named, tinted group as the renderer draws it. */
+export interface HierarchyGroup {
+	id: string;
+	label: string | null;
+	members: string[];
+	hue: number;
+	/** The finest level it is a group of (its label toggle). */
+	kind: RegionLevelKind;
+	/** The label bands it shows in (1 = finest level): a group that is the
+	 *  same at several levels shows across all of them, drawn once. */
+	bands: number[];
+	/** Label size relative to clusterLabelSize. */
+	scale: number;
+}
+
+const LEVEL_LABEL_SCALE: Record<RegionLevelKind, number> = { galaxy: 1.5, system: 1.25, planet: 1 };
+
+/**
+ * What the renderer paints and names (folder hierarchy, owner 2026-12-02):
+ * the planets are tinted (each its own hue, as clusters always were), and
+ * every level's groups are named on their zoom band. Without regions it is
+ * the flat picture: the clusters, each a planet. Pure; exported for tests.
+ */
+export function canvasHierarchy(regions: readonly Region[] | undefined, clusters: readonly CanvasCluster[], minSize = MIN_CLUSTER_SIZE): { paint: HierarchyGroup[]; labels: HierarchyGroup[]; levels: number } {
+	if (!regions) {
+		const flat = clusters.map((cluster): HierarchyGroup => ({ id: cluster.id, label: cluster.label, members: cluster.members, hue: clusterHue(cluster.id), kind: "planet", bands: [1], scale: 1 }));
+		return { paint: flat, labels: flat.map((group) => ({ ...group })), levels: 1 };
+	}
+	const levels = regionLevels(regionCuts(regions));
+	const labels = new Map<string, HierarchyGroup>();
+	levels.forEach(({ kind, groups }, index) => {
+		const band = levels.length - index;
+		for (const group of groups) {
+			if (group.propositions < minSize) continue;
+			const key = `${group.id}:${group.members.length}`;
+			const known = labels.get(key);
+			if (known) { known.bands.push(band); known.kind = kind; known.scale = LEVEL_LABEL_SCALE[kind]; continue; }
+			labels.set(key, { id: group.id, label: group.label, members: group.members, hue: clusterHue(group.id), kind, bands: [band], scale: LEVEL_LABEL_SCALE[kind] });
+		}
+	});
+	const finest = levels[levels.length - 1]?.groups ?? [];
+	const paint = finest.filter((group) => group.propositions >= minSize).map((group): HierarchyGroup => ({ id: group.id, label: group.label, members: group.members, hue: clusterHue(group.id), kind: "planet", bands: [1], scale: 1 }));
+	return { paint, labels: [...labels.values()], levels: Math.max(levels.length, 1) };
+}
+
 /** The camera transform that frames `bbox` in a w×h viewport with padding. */
 export function fitTransform(
 	bbox: { minX: number; maxX: number; minY: number; maxY: number },
@@ -665,8 +744,12 @@ export class GraphCanvasRenderer {
 	private regionCanvas: HTMLCanvasElement | null = null;
 	/** World rect the bitmap covers (drawImage target coords). */
 	private regionRect: { minX: number; minY: number; w: number; h: number } | null = null;
-	/** Region labels: cluster centroid + hue, computed at splat build. */
-	private regionMeta: { id: string; label: string | null; lines: string[] | null; cx: number; cy: number; hue: number }[] = [];
+	/** Region labels: group centroid + hue, its zoom bands and size, computed at splat build. */
+	private regionMeta: RegionLabelMeta[] = [];
+	/** What is tinted and what is named (canvasHierarchy), per setData. */
+	private paintGroups: HierarchyGroup[] = [];
+	private labelGroups: HierarchyGroup[] = [];
+	private levelCount = 1;
 	private regionTuning: RegionTuning = DEFAULT_REGION_TUNING;
 	private physicsTuning: PhysicsTuning = DEFAULT_PHYSICS_TUNING;
 	/** Gravity center for the live sim (graph bbox centroid at setData). */
@@ -774,6 +857,10 @@ export class GraphCanvasRenderer {
 
 	setData(data: CanvasData): void {
 		this.data = data;
+		const hierarchy = canvasHierarchy(data.regions, data.clusters);
+		this.paintGroups = hierarchy.paint;
+		this.labelGroups = hierarchy.labels;
+		this.levelCount = hierarchy.levels;
 		this.nodeById = new Map(data.nodes.map((n) => [n.id, n]));
 		let minX = Infinity;
 		let minY = Infinity;
@@ -865,14 +952,14 @@ export class GraphCanvasRenderer {
 		// No settings yet → nothing is drawn; patch the data side only and
 		// let the next build derive the wrap (same guard the build uses).
 		if (!settings) {
-			applyClusterLabels(data.clusters, [], labels, REGION_LABEL_MAX_WIDTH, REGION_LABEL_MAX_LINES, () => 0);
+			applyClusterLabels(this.labelGroups, [], labels, REGION_LABEL_MAX_WIDTH, REGION_LABEL_MAX_LINES, () => 0);
 			return;
 		}
 		const ctx = this.ctx;
 		const prevFont = ctx.font;
 		ctx.font = `${LABEL_WEIGHT} ${settings.clusterLabelSize}px ${data.fontFamily}`;
 		const changed = applyClusterLabels(
-			data.clusters,
+			this.labelGroups,
 			this.regionMeta,
 			labels,
 			REGION_LABEL_MAX_WIDTH,
@@ -1343,8 +1430,16 @@ export class GraphCanvasRenderer {
 			chargeStrength: t.chargeStrength,
 			linkStrength: t.linkStrength,
 			linkDistance: t.linkDistance,
-			clusterPull:
-				data.clusters.length > 0 ? { clusters: data.clusters, strength: t.clusterPull } : undefined,
+			...(() => {
+				// Folder hierarchy (owner, 2026-12-02): nested pull layers —
+				// the same groups the server settle pulls (core/region-tree.ts).
+				if (!data.regions) return { clusterPull: data.clusters.length > 0 ? { clusters: data.clusters, strength: t.clusterPull } : undefined };
+				const layers = regionPullLayers(data.regions, t.clusterPull, MIN_CLUSTER_SIZE);
+				return {
+					clusterPull: layers[0] ? { clusters: layers[0].clusters, strength: 0 } : undefined,
+					clusterPullLayers: layers.slice(1).map((layer) => ({ clusters: layer.clusters, strength: 0 })),
+				};
+			})(),
 			depthAnchor:
 				t.depthMode === "off"
 					? undefined
@@ -1374,7 +1469,7 @@ export class GraphCanvasRenderer {
 	 *  120fps is invisible). Positions come straight from data.nodes. */
 	private buildRegions(): void {
 		const data = this.data;
-		if (!data || data.clusters.length === 0) {
+		if (!data || this.labelGroups.length === 0) {
 			this.regionCanvas = null;
 			this.regionRect = null;
 			this.regionMeta = [];
@@ -1390,7 +1485,7 @@ export class GraphCanvasRenderer {
 		// World rect over VISIBLE cluster members (regions cover members
 		// and their intra-cluster edges — nothing else).
 		let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-		for (const c of data.clusters) {
+		for (const c of this.labelGroups) {
 			for (const id of c.members) {
 				if (!isVisible(id)) continue;
 				const n = this.nodeById.get(id);
@@ -1410,7 +1505,7 @@ export class GraphCanvasRenderer {
 
 		// Which cluster is a node in (for intra-cluster edges)?
 		const clusterOf = new Map<string, number>();
-		data.clusters.forEach((c, i) => {
+		this.paintGroups.forEach((c, i) => {
 			for (const id of c.members) clusterOf.set(id, i);
 		});
 
@@ -1418,7 +1513,7 @@ export class GraphCanvasRenderer {
 		// cluster labels follow their own `clusterLabels` setting and must
 		// survive the region paint being turned off.
 		this.regionMeta = [];
-		data.clusters.forEach((cluster) => {
+		this.labelGroups.forEach((cluster) => {
 			let members = 0;
 			let sumX = 0;
 			let sumY = 0;
@@ -1436,8 +1531,12 @@ export class GraphCanvasRenderer {
 					label: cluster.label || null,
 					cx: sumX / members,
 					cy: sumY / members,
-					hue: clusterHue(cluster.id),
+					hue: cluster.hue,
 					lines: null,
+					kind: cluster.kind,
+					bands: cluster.bands,
+					scale: cluster.scale,
+					size: cluster.members.length,
 				});
 			}
 		});
@@ -1451,10 +1550,10 @@ export class GraphCanvasRenderer {
 		if (settings) {
 			const ctx = this.ctx;
 			const prevFont = ctx.font;
-			ctx.font = `${LABEL_WEIGHT} ${settings.clusterLabelSize}px ${data.fontFamily}`;
 			for (const rm of this.regionMeta) {
+				ctx.font = `${LABEL_WEIGHT} ${settings.clusterLabelSize * rm.scale}px ${data.fontFamily}`;
 				rm.lines = rm.label
-					? wrapRegionLabel(rm.label, REGION_LABEL_MAX_WIDTH, REGION_LABEL_MAX_LINES, (s) => ctx.measureText(s).width)
+					? wrapRegionLabel(rm.label, REGION_LABEL_MAX_WIDTH * rm.scale, REGION_LABEL_MAX_LINES, (s) => ctx.measureText(s).width)
 					: null;
 			}
 			ctx.font = prevFont;
@@ -1519,8 +1618,8 @@ export class GraphCanvasRenderer {
 		// round-cap strokes (Minkowski dilation). NO blanket per-node discs
 		// — they double-counted where nodes sit on edges (user-identified
 		// hot spots, when clusters were edge-based).
-		data.clusters.forEach((cluster, ci) => {
-			const hue = clusterHue(cluster.id);
+		this.paintGroups.forEach((cluster, ci) => {
+			const hue = cluster.hue;
 			// Full-opacity strokes: alpha is applied ONCE at the very end
 			// (dilate at 1 → blur → scale by edgeAlpha). Baking per-stroke
 			// alpha in here made source-over stacking ACCUMULATE it — an
@@ -1655,8 +1754,11 @@ export class GraphCanvasRenderer {
 		ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * tx, dpr * ty);
 
 		const ratio = zoomRatioOf(this.kFit, k);
-		const nodeAlpha = labelAlpha(ratio, settings.labelZoom);
-		const regionAlpha = 1 - nodeAlpha;
+		// Zoom bands (folder hierarchy, owner 2026-12-02): node labels, then
+		// each level's region labels, finest to coarsest; one level = the
+		// old node/cluster cross-fade exactly.
+		const alphas = bandAlphas(ratio, settings.labelZoom, this.levelCount);
+		const nodeAlpha = alphas[0]!;
 		const { nodeR, glowOuter } = this.world;
 
 		// 1. Cluster regions: one tiny world-space bitmap blit. The upscale
@@ -1737,21 +1839,41 @@ export class GraphCanvasRenderer {
 		// Wave 7: labels are session names / file paths — pre-wrapped at
 		// the geometry build (cap + ellipsis), drawn centered on the
 		// centroid line by line.
-		if (settings.clusterLabels && regionAlpha > 0.01) {
+		if (settings.clusterLabels) {
 			ctx.save();
-			ctx.globalAlpha = regionAlpha;
-			ctx.font = `${LABEL_WEIGHT} ${settings.clusterLabelSize / k}px ${data.fontFamily}`;
 			ctx.textAlign = "center";
 			ctx.textBaseline = "middle";
-			// Screen px ÷ k = world units — the lines stay evenly spaced
-			// at a constant on-screen pitch at any zoom.
-			const lineH = (settings.clusterLabelSize * REGION_LABEL_LINE_HEIGHT) / k;
+			// NO OVERLAPS (folder hierarchy, owner 2026-12-02): long lesson
+			// names collided when zoomed out. Labels are placed most visible
+			// first, then biggest group first; one that would overlap a
+			// placed label is skipped — zooming in makes room and it appears
+			// (the map-label rule). Boxes are world units at this zoom.
+			const candidates: Array<{ rm: RegionLabelMeta; alpha: number }> = [];
 			for (const rm of this.regionMeta) {
-				if (!rm.lines) continue;
+				if (!rm.lines || !settings.regionLabelLevels[rm.kind]) continue;
+				let alpha = 0;
+				for (const band of rm.bands) alpha += alphas[band] ?? 0;
+				if (alpha > 0.01) candidates.push({ rm, alpha: Math.min(alpha, 1) });
+			}
+			candidates.sort((a, b) => b.alpha - a.alpha || b.rm.size - a.rm.size);
+			const placed: Array<[number, number, number, number]> = [];
+			for (const { rm, alpha } of candidates) {
+				const lines = rm.lines!;
+				ctx.font = `${LABEL_WEIGHT} ${(settings.clusterLabelSize * rm.scale) / k}px ${data.fontFamily}`;
+				// Screen px ÷ k = world units — the lines stay evenly spaced
+				// at a constant on-screen pitch at any zoom.
+				const lineH = (settings.clusterLabelSize * rm.scale * REGION_LABEL_LINE_HEIGHT) / k;
+				let width = 0;
+				for (const line of lines) width = Math.max(width, ctx.measureText(line).width);
+				const pad = lineH * 0.2;
+				const box: [number, number, number, number] = [rm.cx - width / 2 - pad, rm.cy - (lines.length * lineH) / 2 - pad, rm.cx + width / 2 + pad, rm.cy + (lines.length * lineH) / 2 + pad];
+				if (placed.some((o) => box[0] < o[2] && box[2] > o[0] && box[1] < o[3] && box[3] > o[1])) continue;
+				placed.push(box);
+				ctx.globalAlpha = alpha;
 				ctx.fillStyle = `hsla(${rm.hue}, 55%, ${data.colors.clusterLightness.label}%, 0.85)`;
-				const firstOffset = (-(rm.lines.length - 1) / 2) * lineH;
-				for (let i = 0; i < rm.lines.length; i++) {
-					ctx.fillText(rm.lines[i]!, rm.cx, rm.cy + firstOffset + i * lineH);
+				const firstOffset = (-(lines.length - 1) / 2) * lineH;
+				for (let i = 0; i < lines.length; i++) {
+					ctx.fillText(lines[i]!, rm.cx, rm.cy + firstOffset + i * lineH);
 				}
 			}
 			ctx.restore();

@@ -197,9 +197,19 @@ export interface SimOptions {
 	 *  maintained position). Strength 0 or absent = force off.
 	 *  Callers supply the partition (Louvain output shape). */
 	clusterPull?: {
-		clusters: ReadonlyArray<{ members: ReadonlyArray<string> }>;
+		/** A cluster's own `strength` overrides the layer's (the folder
+		 *  hierarchy gives each level its share — core/region-tree.ts). */
+		clusters: ReadonlyArray<{ members: ReadonlyArray<string>; strength?: number }>;
 		strength: number;
 	};
+	/** Further cluster-pull layers (the folder hierarchy, owner
+	 *  2026-12-02): nested groups pull toward their own centroids, each
+	 *  layer one more pass of the same force. Pulls add up — a node in a
+	 *  planet feels its planet, system and galaxy. */
+	clusterPullLayers?: ReadonlyArray<{
+		clusters: ReadonlyArray<{ members: ReadonlyArray<string>; strength?: number }>;
+		strength: number;
+	}>;
 }
 
 /** Link input: edges are undirected for layout purposes. */
@@ -397,8 +407,13 @@ export function createGraphSimulation(
 	// Cluster centroid pull: the membership index is resolved ONCE (nodes
 	// don't change clusters mid-sim); each tick is two allocation-free
 	// O(n) passes (sum, then pull). Singletons (<2 members) skip themselves.
-	const cp = options.clusterPull;
-	if (cp && cp.strength > 0 && cp.clusters.length > 0) {
+	// One force per layer: the first is "clusterPull" (the flat pull), each
+	// further hierarchy layer "clusterPull:<n>" — the same force again.
+	const addClusterPull = (
+		name: string,
+		cp: { clusters: ReadonlyArray<{ members: ReadonlyArray<string>; strength?: number }>; strength: number },
+	) => {
+		if (!(cp.strength > 0 || cp.clusters.some((c) => (c.strength ?? 0) > 0)) || cp.clusters.length === 0) return;
 		const clusterIdx = new Map<string, number>();
 		cp.clusters.forEach((c, i) => {
 			for (const id of c.members) clusterIdx.set(id, i);
@@ -408,7 +423,7 @@ export function createGraphSimulation(
 		const sumX = new Float64Array(k);
 		const sumY = new Float64Array(k);
 		const cnt = new Float64Array(k);
-		const strength = cp.strength;
+		const strengths = Float64Array.from(cp.clusters, (c) => c.strength ?? cp.strength);
 		// The cluster centroid pull also respects the depth mode: vertical
 		// → x-only (the depth force owns y); radial → tangential only
 		// (the radial component would drag members off their rings; the
@@ -416,7 +431,7 @@ export function createGraphSimulation(
 		// spread, which is all clustering needs to do there).
 		const ringCx = options.depthAnchor?.center?.x ?? 0;
 		const ringCy = options.depthAnchor?.center?.y ?? 0;
-		sim.force("clusterPull", (alpha: number) => {
+		sim.force(name, (alpha: number) => {
 			sumX.fill(0);
 			sumY.fill(0);
 			cnt.fill(0);
@@ -431,6 +446,7 @@ export function createGraphSimulation(
 			for (let i = 0; i < nodes.length; i++) {
 				const ci = nodeCluster[i]!;
 				if (ci < 0 || (cnt[ci] ?? 0) < 2) continue;
+				const strength = strengths[ci]!;
 				const n = nodes[i]!;
 				const px = n.x ?? 0;
 				const py = n.y ?? 0;
@@ -458,7 +474,9 @@ export function createGraphSimulation(
 				}
 			}
 		});
-	}
+	};
+	if (options.clusterPull) addClusterPull("clusterPull", options.clusterPull);
+	options.clusterPullLayers?.forEach((layer, index) => addClusterPull(`clusterPull:${index + 1}`, layer));
 
 	// ── Inference-depth anchoring ────────────────────────────────────────
 	// The rank is COMPUTED (not simulated): per-node target scalar derived
@@ -513,7 +531,7 @@ export function createGraphSimulation(
 export interface IncrementalLayoutOptions {
 	/** Manual ticks for the settle (default 300 — d3's anneal to alphaMin). */
 	ticks?: number;
-	/** Per-tick anchor re-blend (default 0.85; 1 = fully pinned). */
+	/** Per-tick anchor re-blend (default 0.85): the share of a node's move away from its anchor that survives each tick — 1 = free, 0 = pinned. */
 	anchorRetention?: number;
 	/** Center-of-mass gravity strength override (tuning/A-B experiments;
 	 *  defaults to the internal bootstrap/incremental constants). */
@@ -524,6 +542,10 @@ export interface IncrementalLayoutOptions {
 	clusters?: ReadonlyArray<{ members: ReadonlyArray<string> }>;
 	/** Cluster centroid pull strength (default CLUSTER_PULL_STRENGTH). */
 	clusterPullStrength?: number;
+	/** The folder hierarchy's pull (core/region-tree.ts regionPullLayers):
+	 *  when given, it replaces `clusters` — the first layer is the cluster
+	 *  pull, the rest are further passes. Strengths are absolute. */
+	pullLayers?: ReadonlyArray<{ clusters: ReadonlyArray<{ members: ReadonlyArray<string>; strength: number }> }>;
 	/** Inference-depth anchoring (see DepthAnchor). `center` defaults to
 	 *  the anchored core's centroid. */
 	depthAnchor?: DepthAnchor;
@@ -662,9 +684,12 @@ export function incrementalLayout(
 			y: cy,
 			strength: options.gravityStrength ?? (hasCore ? INCREMENTAL_GRAVITY : BOOTSTRAP_GRAVITY),
 		},
-		clusterPull: options.clusters
-			? { clusters: options.clusters, strength: options.clusterPullStrength ?? CLUSTER_PULL_STRENGTH }
-			: undefined,
+		clusterPull: options.pullLayers
+			? options.pullLayers[0] && { clusters: options.pullLayers[0].clusters, strength: 0 }
+			: options.clusters
+				? { clusters: options.clusters, strength: options.clusterPullStrength ?? CLUSTER_PULL_STRENGTH }
+				: undefined,
+		clusterPullLayers: options.pullLayers?.slice(1).map((layer) => ({ clusters: layer.clusters, strength: 0 })),
 		depthAnchor:
 			options.depthAnchor && options.depthAnchor.mode !== "off"
 				? { ...options.depthAnchor, center: options.depthAnchor.center ?? { x: cx, y: cy } }

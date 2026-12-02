@@ -54,6 +54,23 @@ export function folderIsEmpty(state: SourceOrganization, id: string, sourceIds: 
 		&& ![...sourceIds].some((sourceId) => placementOf(state, sourceId)?.folderId === id);
 }
 
+/** The folders a source sits in, outermost first — the item card's trail
+ *  ("Math Foundations › Algebra › Logarithms"; folder hierarchy, owner
+ *  2026-12-02). Empty when it sits in no folder; a stale folder id or a
+ *  corrupt cycle ends the walk. */
+export function folderTrail(state: SourceOrganization, sourceId: string): string[] {
+	const byId = new Map(state.folders.map((folder) => [folder.id, folder]));
+	const trail: string[] = [];
+	const seen = new Set<string>();
+	for (let id = placementOf(state, sourceId)?.folderId ?? null; id !== null && byId.has(id) && !seen.has(id);) {
+		seen.add(id);
+		const folder = byId.get(id)!;
+		trail.unshift(folder.name);
+		id = folder.parentId;
+	}
+	return trail;
+}
+
 /** Also used to validate drops server-side, including stale/crafted clients. */
 export function canMoveFolder(state: SourceOrganization, id: string, parentId: string | null): boolean {
 	const seen = new Set<string>([id]);

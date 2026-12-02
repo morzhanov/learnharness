@@ -120,6 +120,8 @@ describe("sanitizeRenderSettings", () => {
 			labelSize: 4,
 			clusterLabels: false,
 			clusterLabelSize: 20,
+			groupByFolders: false,
+			regionLabelLevels: { galaxy: false, system: true, planet: false },
 			regions: DEFAULT_REGION_TUNING,
 			physics: DEFAULT_PHYSICS_TUNING,
 		};

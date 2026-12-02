@@ -81,17 +81,26 @@ export function birthSessionPartition(nodes: readonly GraphNode[]): BirthSession
  *  point, the asserting session — deterministic, and it coincides with
  *  the unanimous common case anyway). Imp nodes are always re-derived,
  *  never birthed, so their cluster must be a function of the derivation
- *  — this is that function. */
+ *  — this is that function.
+ *
+ *  `keyOf` (folder hierarchy, owner 2026-12-02): births are first mapped to
+ *  the group that holds them — a source's folder region — so the majority
+ *  is counted over regions, not sessions. Identity by default. */
 export function impClusterKey(
 	chain: Pick<GraphChain, "premises" | "provenance">,
 	birthOf: (nodeId: string) => string | null,
+	keyOf: (birth: string) => string = (birth) => birth,
 ): string | null {
 	const counts = new Map<string, number>();
 	for (const premise of chain.premises) {
 		const birth = birthOf(premise);
-		if (birth !== null) counts.set(birth, (counts.get(birth) ?? 0) + 1);
+		if (birth !== null) {
+			const key = keyOf(birth);
+			counts.set(key, (counts.get(key) ?? 0) + 1);
+		}
 	}
-	const own = chain.provenance[0]?.chatId ?? null;
+	const ownBirth = chain.provenance[0]?.chatId;
+	const own = ownBirth === undefined ? null : keyOf(ownBirth);
 	if (counts.size === 0) return own;
 	let max = 0;
 	for (const n of counts.values()) if (n > max) max = n;
@@ -110,18 +119,20 @@ export function impClusterKey(
  *  (single-premise chains collapsed to direct arrows, rendering arc
  *  2026-09-30); dangling chains mint nothing. A chain whose home
  *  community is absent from the list stays unclustered — like its
- *  premises when the hull filter drops them. */
+ *  premises when the hull filter drops them. `keyOf` maps a birth to the
+ *  community holding it (see impClusterKey); identity by default. */
 export function attachImpToCommunities(
 	communities: Array<{ id: string; members: string[] }>,
 	propositions: ReadonlyArray<Pick<GraphNode, "id" | "provenance">>,
 	chains: ReadonlyArray<Pick<GraphChain, "id" | "premises" | "conclusion" | "provenance">>,
+	keyOf?: (birth: string) => string,
 ): void {
 	const birthById = new Map(propositions.map((node) => [node.id, birthSessionOf(node)]));
 	const live = new Set(propositions.map((node) => node.id));
 	for (const chain of chains) {
 		if (chain.premises.length < 2) continue;
 		if (!live.has(chain.conclusion) || !chain.premises.every((p) => live.has(p))) continue;
-		const key = impClusterKey(chain, (id) => birthById.get(id) ?? null);
+		const key = impClusterKey(chain, (id) => birthById.get(id) ?? null, keyOf);
 		const community = key === null ? undefined : communities.find((c) => c.id === key);
 		if (!community) continue;
 		community.members.push(chain.id);

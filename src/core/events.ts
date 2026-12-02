@@ -23,6 +23,10 @@ export interface ServerEvents {
 	"chats-changed": Record<string, never>;
 	/** Source inventory, display names, or organizational folders changed. */
 	"sources-changed": Record<string, never>;
+	/** The map's resting layout or its region labels changed without a
+	 *  merge — the Sources folders the map groups by were reorganized.
+	 *  Notify-then-fetch: open graph views refetch /api/graph. */
+	"layout-changed": Record<string, never>;
 	/** Web subscription state changed. No account or credential data on the bus. */
 	"subscriptions-changed": Record<string, never>;
 	/** A chat's record changed WITHOUT a turn (the silent dismissal write).
@@ -54,6 +58,7 @@ export const SERVER_EVENT_TYPES = [
 	"activity-changed",
 	"chats-changed",
 	"sources-changed",
+	"layout-changed",
 	"subscriptions-changed",
 	"record-changed",
 	"compaction-changed",

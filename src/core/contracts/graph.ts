@@ -280,6 +280,29 @@ export interface Cluster {
 	members: string[];
 }
 
+/** One group of the map's folder hierarchy: a Sources folder, or a
+ *  source that sits in no folder. Folders nest, so regions nest: a top-level
+ *  folder is a "galaxy" (a curriculum), its subfolder a "system" (a module),
+ *  the deepest folder a "planet" (a lesson: its notes AND its sessions
+ *  together). Derived from provenance and the source organization on read
+ *  (core/source-regions.ts); never stored. */
+export interface Region {
+	/** The folder's id, or the source's id (chat or "src_…") for a source in no folder. */
+	id: string;
+	/** The folder's name, or the source's label (chat title / display name). */
+	label: string | null;
+	/** The enclosing folder's region id; null at the top. */
+	parentId: string | null;
+	/** 0 at the top, +1 per folder level. */
+	depth: number;
+	/** How many PROPOSITIONS sit directly here (born in sources placed in
+	 *  this folder, or in this folderless source) — the hull rule's count. */
+	propositions: number;
+	/** The node ids directly here: those propositions plus the implication
+	 *  nodes attached to them, sorted. A node is in exactly one region. */
+	members: string[];
+}
+
 /** Graph projection containing stored propositions/chains and derived rendering,
  * layout and provenance data. Derived arrows/junctions are not stored arguments. */
 export interface GraphSnapshot {
@@ -319,6 +342,11 @@ export interface GraphSnapshot {
 	 * nodes are never partitioned. Purely provenance-derived — never
 	 * depends on layout. */
 	clusters: Cluster[];
+	/** The folder hierarchy over the same propositions (see Region): the
+	 *  regions, parents before children. Present when the caller passed
+	 *  the source organization; with no folders it is one region per
+	 *  birth source — `clusters`' picture. */
+	regions?: Region[];
 	/** Resting layout positions per node id, when a positions ledger
 	 *  exists (core/layout.ts settle writes it). Absent on a fresh graph —
 	 *  the view then falls back to its own one-shot forceAtlas2 pass. */

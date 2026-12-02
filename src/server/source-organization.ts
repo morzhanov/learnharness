@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { stores } from "./stores.ts";
+import { scheduleRegionSettle } from "./region-settle.ts";
 import type { ChatStore, GraphStore, SourceOrganizationStore } from "../core/ports.ts";
 import { getGraph } from "../core/graph.ts";
 import { sourceFileLabel } from "../core/source-label.ts";
@@ -10,7 +11,11 @@ import {
 
 export class SourceOrganizationInputError extends Error {}
 
-export function createSourceDirectory(deps: { chatStore: ChatStore; graphStore: GraphStore; sourceOrganizationStore: SourceOrganizationStore }) {
+export function createSourceDirectory(deps: {
+	chatStore: ChatStore; graphStore: GraphStore; sourceOrganizationStore: SourceOrganizationStore;
+	/** After any change: the map follows its folders (src/server/region-settle.ts). */
+	onChange?: () => void;
+}) {
 	const freshFolder = () => ({ id: `folder_${randomUUID()}`, createdAt: new Date().toISOString() });
 	function read(): SourceDirectory {
 		const organization = deps.sourceOrganizationStore.read();
@@ -49,6 +54,7 @@ export function createSourceDirectory(deps: { chatStore: ChatStore; graphStore: 
 			deps.sourceOrganizationStore.write(next);
 			if (action.action === "create-folder") createdFolderId = fresh.id;
 		}
+		deps.onChange?.();
 		return { ...read(), ...(createdFolderId ? { createdFolderId } : {}) };
 	}
 	/** Before starting the file's existing extraction pipeline. The source key
@@ -69,7 +75,7 @@ export function createSourceDirectory(deps: { chatStore: ChatStore; graphStore: 
 	return { read, change, registerImport };
 }
 
-export const sourceDirectory = createSourceDirectory(stores);
+export const sourceDirectory = createSourceDirectory({ ...stores, onChange: () => scheduleRegionSettle() });
 
 /** Bound actual JSON bytes as well as declared size; never buffer an unbounded
  * operation body. A cancelled tee must not delay the refusal. */

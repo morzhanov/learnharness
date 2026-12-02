@@ -14,6 +14,7 @@
 - [NotesSource](#notessource)
 - [Position](#position)
 - [ProvenancePoint](#provenancepoint) — supporting declaration
+- [Region](#region) — supporting declaration
 - [SessionCheckpoint](#sessioncheckpoint)
 
 ## Cluster
@@ -372,11 +373,12 @@ export interface GraphSnapshot {
     fileSources: Record<string, string>;
     nodeSessions: Record<string, string[]>;
     clusters: Cluster[];
+    regions?: Region[];
     positions?: Record<string, Position>;
 }
 ```
 
-**Related types:** [Cluster](contracts-graph.md#cluster), [GraphChain](contracts-graph.md#graphchain), [GraphEdge](contracts-graph.md#graphedge), [GraphNode](contracts-graph.md#graphnode), [Position](contracts-graph.md#position).
+**Related types:** [Cluster](contracts-graph.md#cluster), [GraphChain](contracts-graph.md#graphchain), [GraphEdge](contracts-graph.md#graphedge), [GraphNode](contracts-graph.md#graphnode), [Position](contracts-graph.md#position), [Region](contracts-graph.md#region).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -390,6 +392,7 @@ export interface GraphSnapshot {
 - [fileSources](#graphsnapshot-filesources)
 - [nodeSessions](#graphsnapshot-nodesessions)
 - [clusters](#graphsnapshot-clusters)
+- [regions](#graphsnapshot-regions)
 - [positions](#graphsnapshot-positions)
 
 ### GraphSnapshot nodes
@@ -490,6 +493,17 @@ depends on layout.
 
 ```ts
 clusters: Cluster[];
+```
+
+### GraphSnapshot regions
+
+The folder hierarchy over the same propositions (see Region): the
+regions, parents before children. Present when the caller passed
+the source organization; with no folders it is one region per
+birth source — `clusters`' picture.
+
+```ts
+regions?: Region[];
 ```
 
 ### GraphSnapshot positions
@@ -634,6 +648,87 @@ chatId: string;
 
 ```ts
 messageId: string;
+```
+
+## Region
+
+Supporting declaration used by a public type. This is not an additional runtime API or SDK helper.
+
+One group of the map's folder hierarchy: a Sources folder, or a
+source that sits in no folder. Folders nest, so regions nest: a top-level
+folder is a "galaxy" (a curriculum), its subfolder a "system" (a module),
+the deepest folder a "planet" (a lesson: its notes AND its sessions
+together). Derived from provenance and the source organization on read
+(core/source-regions.ts); never stored.
+
+```ts
+export interface Region {
+    id: string;
+    label: string | null;
+    parentId: string | null;
+    depth: number;
+    propositions: number;
+    members: string[];
+}
+```
+
+**Member index** (including nested object members; inherited members are defined in the linked base types):
+
+- [id](#region-id)
+- [label](#region-label)
+- [parentId](#region-parentid)
+- [depth](#region-depth)
+- [propositions](#region-propositions)
+- [members](#region-members)
+
+### Region id
+
+The folder's id, or the source's id (chat or "src_…") for a source in no folder.
+
+```ts
+id: string;
+```
+
+### Region label
+
+The folder's name, or the source's label (chat title / display name).
+
+```ts
+label: string | null;
+```
+
+### Region parentId
+
+The enclosing folder's region id; null at the top.
+
+```ts
+parentId: string | null;
+```
+
+### Region depth
+
+0 at the top, +1 per folder level.
+
+```ts
+depth: number;
+```
+
+### Region propositions
+
+How many PROPOSITIONS sit directly here (born in sources placed in
+this folder, or in this folderless source) — the hull rule's count.
+
+```ts
+propositions: number;
+```
+
+### Region members
+
+The node ids directly here: those propositions plus the implication
+nodes attached to them, sorted. A node is in exactly one region.
+
+```ts
+members: string[];
 ```
 
 ## SessionCheckpoint

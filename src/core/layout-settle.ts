@@ -1,7 +1,34 @@
 import type { GraphChain, GraphNode, Position } from "./contracts.ts";
-import { incrementalLayout } from "./layout.ts";
+import { CLUSTER_PULL_STRENGTH, incrementalLayout } from "./layout.ts";
+import { regionPullLayers } from "./region-tree.ts";
 import { attachImpToCommunities, birthSessionPartition } from "./session-clusters.ts";
+import { sourceRegions } from "./source-regions.ts";
+import type { SourceOrganization } from "./source-organization.ts";
 import { deriveView, getGraph } from "./graph.ts";
+
+/** What the settle needs to pull by the folder hierarchy (owner,
+ *  2026-12-02): the source organization, and whether grouping by folders
+ *  is on (the graph's "Group by folders" setting). */
+export interface SettleRegions {
+	organization: SourceOrganization;
+	groupByFolders: boolean;
+}
+
+const SETTLE_REGIONS = Symbol.for("learnharness.settleRegions");
+
+/** Wire, once, how every settle finds the folder hierarchy — the server
+ *  does (src/server/region-settle.ts), so the extraction pipeline's settles
+ *  need no new dependency. Unwired (tests, tools) = the flat pull. Kept on
+ *  globalThis so a dev reload of this module keeps the wiring. */
+export function provideSettleRegions(provider: (() => SettleRegions | undefined) | undefined): void {
+	(globalThis as Record<symbol, unknown>)[SETTLE_REGIONS] = provider;
+}
+
+function wiredRegions(): SettleRegions | undefined {
+	const provider = (globalThis as Record<symbol, unknown>)[SETTLE_REGIONS] as (() => SettleRegions | undefined) | undefined;
+	try { return provider?.(); }
+	catch { return undefined; } // a corrupt organization must never fail a merge's settle
+}
 
 /**
  * The merge-time settle: recompute the resting layout from the CURRENT
@@ -28,11 +55,30 @@ export function settleGraphLayout(graphStore: {
 	readChains(): GraphChain[];
 	readPositions(): Record<string, Position>;
 	writePositions(positions: Record<string, Position>): void;
-}): void {
+}, options: {
+	/** The folder hierarchy to pull by; absent = the wired provider's; null = flat. */
+	regions?: SettleRegions | null;
+	/** Anchor re-blend (layout.ts): a reorganization settles looser so the
+	 *  new groups can actually form. */
+	anchorRetention?: number;
+} = {}): void {
 	const graph = getGraph(graphStore);
 	if (graph.nodes.length === 0) return;
 	const view = deriveView(graph);
 	const previous = new Map(Object.entries(graphStore.readPositions()));
+	const regions = options.regions === undefined ? wiredRegions() : options.regions ?? undefined;
+	// FOLDER HIERARCHY (owner, 2026-12-02): the same regions the snapshot
+	// derives, every group pulled (no hull filter, like the flat path).
+	if (regions?.groupByFolders) {
+		const next = incrementalLayout(view.nodes, view.edges, previous, {
+			pullLayers: regionPullLayers(sourceRegions(graph, regions.organization, () => null), CLUSTER_PULL_STRENGTH),
+			logicalEdges: view.logicalEdges,
+			impLinks: view.impLinks,
+			...(options.anchorRetention !== undefined ? { anchorRetention: options.anchorRetention } : {}),
+		});
+		graphStore.writePositions(Object.fromEntries(next));
+		return;
+	}
 	// The cluster partition for the centroid pull: the SAME birth-session
 	// partition the snapshot renders (derived from provenance on read —
 	// core/session-clusters.ts, wave 7) — one cluster concept everywhere.
@@ -49,6 +95,7 @@ export function settleGraphLayout(graphStore: {
 		clusters: communities,
 		logicalEdges: view.logicalEdges,
 		impLinks: view.impLinks,
+		...(options.anchorRetention !== undefined ? { anchorRetention: options.anchorRetention } : {}),
 	});
 	graphStore.writePositions(Object.fromEntries(next));
 }

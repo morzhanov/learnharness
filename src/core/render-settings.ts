@@ -60,6 +60,13 @@ export interface GraphRenderSettings {
 	 *  constant at any zoom, unlike labelSize which scales with the
 	 *  graph). Defaults to the old REGION_LABEL_SIZE constant (14). */
 	clusterLabelSize: number;
+	/** Group the map by the Sources folders (owner, 2026-12-02): galaxy →
+	 *  system → planet regions, nested pull, zoom-banded labels. Off = the
+	 *  flat picture, one group per birth source. */
+	groupByFolders: boolean;
+	/** Which hierarchy levels get labels, under the `clusterLabels`
+	 *  master switch (owner, 2026-12-02: one toggle per level). */
+	regionLabelLevels: RegionLabelLevels;
 	/** Region rendering (the blurred cluster tints). Server-persisted
 	 *  since 2026-09-13 (user request) — was session-only dev state. */
 	regions: RegionTuning;
@@ -102,6 +109,8 @@ export function sanitizeRenderSettings(raw: unknown): GraphRenderSettings {
 			CLUSTER_LABEL_SIZE_LADDER,
 			DEFAULT_RENDER_SETTINGS.clusterLabelSize,
 		),
+		groupByFolders: typeof r.groupByFolders === "boolean" ? r.groupByFolders : DEFAULT_RENDER_SETTINGS.groupByFolders,
+		regionLabelLevels: sanitizeRegionLabelLevels(r.regionLabelLevels),
 		// Nested sections (2026-09-13): old files lack them → defaults.
 		// Legacy files also reset regions.dilation (its units changed with
 		// the pivot); the rest of the section's semantics are untouched.
@@ -110,6 +119,22 @@ export function sanitizeRenderSettings(raw: unknown): GraphRenderSettings {
 			: sanitizeRegionTuning(r.regions),
 		physics: sanitizePhysicsTuning(r.physics),
 	};
+}
+
+/** One label toggle per hierarchy level (owner, 2026-12-02). */
+export interface RegionLabelLevels {
+	/** Top-level folders (e.g. a curriculum). */
+	galaxy: boolean;
+	/** Their subfolders (e.g. a module). */
+	system: boolean;
+	/** The deepest folders (e.g. a lesson), and sources in no folder. */
+	planet: boolean;
+}
+
+export function sanitizeRegionLabelLevels(raw: unknown): RegionLabelLevels {
+	const r = (raw ?? {}) as Partial<RegionLabelLevels>;
+	const flag = (v: unknown) => typeof v === "boolean" ? v : true;
+	return { galaxy: flag(r.galaxy), system: flag(r.system), planet: flag(r.planet) };
 }
 
 // ─── Region + physics tuning (moved from the renderer, 2026-09-13) ─────────────
@@ -268,6 +293,8 @@ export const DEFAULT_RENDER_SETTINGS: GraphRenderSettings = {
 	labelSize: 3,
 	clusterLabels: true,
 	clusterLabelSize: 14,
+	groupByFolders: true,
+	regionLabelLevels: { galaxy: true, system: true, planet: true },
 	regions: DEFAULT_REGION_TUNING,
 	physics: DEFAULT_PHYSICS_TUNING,
 };
