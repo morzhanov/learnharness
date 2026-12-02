@@ -23,8 +23,31 @@
  * is the only end, and it must leave the bus untouched for other windows.
  * The closure shape (teardown assigned in start, called in cancel) is the
  * ui-stream subscribe() pattern.
+ *
+ * THE ONE SERVER-SIDE END (2026-12-03): a stopping server. On SIGTERM/SIGINT
+ * Next's `next start` closes its HTTP server and waits for every open
+ * request; in production it never force-closes them. A window's channel
+ * never ends by itself, so one open tab held a stop until the supervisor's
+ * kill (systemd: 90 s, then SIGKILL, on every restart). The shutdown hook
+ * (closeEventStreamsOnShutdown, installed from instrumentation.ts) ends
+ * every open channel, so the graceful close finishes once real work does: a
+ * turn's stream still ends at its own settle. The browser's EventSource
+ * reconnects to the next server and resyncs with one fetch, as after any
+ * dropped connection.
  */
 import { subscribe, type ServerEvent } from "../core/events.ts";
+
+interface LhChannelsGlobal {
+	__lhEventChannels?: Set<() => void>;
+	__lhEventChannelsShutdownHook?: true;
+}
+
+/** Every open window's "end it now", globalThis-backed like the bus: the
+ *  route's bundle and instrumentation's must see one set. */
+function channels(): Set<() => void> {
+	const g = globalThis as typeof globalThis & LhChannelsGlobal;
+	return (g.__lhEventChannels ??= new Set());
+}
 
 /** One window's subscription as an SSE Response. */
 export function eventsResponse(): Response {
@@ -39,9 +62,22 @@ export function eventsResponse(): Response {
 			const stop = () => {
 				if (closed) return;
 				closed = true;
+				channels().delete(end);
 				unsubscribe?.();
 				if (heartbeat) clearInterval(heartbeat);
 			};
+			// The server is stopping: finish the response, so the connection
+			// stops holding the graceful close open.
+			const end = () => {
+				if (closed) return;
+				stop();
+				try {
+					controller.close();
+				} catch {
+					// The reader already went away; nothing left to finish.
+				}
+			};
+			channels().add(end);
 			// Enqueue is the ONLY place the socket can reject us (the reader
 			// died) — any failure routes through stop() so the listener and
 			// the heartbeat never outlive the connection.
@@ -76,6 +112,27 @@ export function eventsResponse(): Response {
 			"Content-Type": "text/event-stream",
 			"Cache-Control": "no-cache, no-transform",
 			"X-Accel-Buffering": "no",
+			// A channel that ended takes its connection with it: left idle
+			// for keep-alive, it would hold a stopping server's close for
+			// the keep-alive timeout. A reconnect opens a fresh one anyway.
+			Connection: "close",
 		},
 	});
+}
+
+/** End every open channel. Returns how many were open. */
+export function closeEventStreams(): number {
+	const open = [...channels()];
+	for (const end of open) end();
+	return open.length;
+}
+
+/** Install once per process (instrumentation.ts, server runtime only): on
+ *  SIGTERM or SIGINT, end the channels. Exiting stays Next's: its own
+ *  handlers run alongside this one and exit when the server has closed. */
+export function closeEventStreamsOnShutdown(): void {
+	const g = globalThis as typeof globalThis & LhChannelsGlobal;
+	if (g.__lhEventChannelsShutdownHook) return;
+	g.__lhEventChannelsShutdownHook = true;
+	for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, () => void closeEventStreams());
 }

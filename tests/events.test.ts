@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { emit, subscribe, type ServerEvent } from "../src/core/events.ts";
-import { eventsResponse } from "../src/server/events-stream.ts";
+import { closeEventStreams, eventsResponse } from "../src/server/events-stream.ts";
 
 // ─── the bus ────────────────────────────────────────────────────────────────
 
@@ -84,6 +84,7 @@ describe("eventsResponse (the SSE seam)", () => {
 		assert.equal(res.headers.get("Content-Type"), "text/event-stream");
 		assert.equal(res.headers.get("Cache-Control"), "no-cache, no-transform");
 		assert.equal(res.headers.get("X-Accel-Buffering"), "no");
+		assert.equal(res.headers.get("Connection"), "close", "an ended channel does not linger as an idle keep-alive socket");
 		const reader = res.body!.getReader();
 		// The listener attached synchronously in start() — emit NOW lands
 		// as a queued chunk (no race, single-threaded).
@@ -127,5 +128,19 @@ describe("eventsResponse (the SSE seam)", () => {
 		assert.equal(done, false, "the channel survives every event");
 		assert.match(decode(value!), /event: chats-changed/);
 		await reader.cancel();
+	});
+
+	it("a stopping server ends every open channel, and only open ones, so its graceful close can finish", async () => {
+		const first = eventsResponse();
+		const second = eventsResponse();
+		const gone = eventsResponse();
+		const r1 = first.body!.getReader();
+		const r2 = second.body!.getReader();
+		await gone.body!.getReader().cancel(); // a window already closed
+		assert.equal(closeEventStreams(), 2, "the cancelled channel is no longer counted");
+		assert.equal((await r1.read()).done, true, "the response is finished, not left open");
+		assert.equal((await r2.read()).done, true);
+		emit("chats-changed", {}); // nothing is listening any more: no throw, no frame
+		assert.equal(closeEventStreams(), 0, "ending twice ends nothing");
 	});
 });

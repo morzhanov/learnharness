@@ -2,6 +2,9 @@
  * must not prevent access to existing learning data or teaching/practice. */
 export async function register() {
 	if (process.env.NEXT_RUNTIME === "nodejs") {
+		// A stop must not wait on the windows' notification channels (events-stream.ts).
+		const { closeEventStreamsOnShutdown } = await import("./src/server/events-stream.ts");
+		closeEventStreamsOnShutdown();
 		const { initializeModelCatalog } = await import("./src/server/remote-model-catalog.ts");
 		initializeModelCatalog();
 		const { initializePlugins } = await import("./src/server/plugins.ts");

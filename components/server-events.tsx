@@ -35,15 +35,61 @@ export interface NotifySource {
 	onEvent(name: string, cb: (data: string) => void): void;
 }
 
-export function openEventsChannel(): NotifySource {
-	const es = new EventSource("/api/events");
+/** The part of EventSource used here: the browser's in production, a fake in tests. */
+export interface EventSourceLike {
+	readonly readyState: number;
+	onopen: ((this: never, ev: Event) => unknown) | null;
+	onerror: ((this: never, ev: Event) => unknown) | null;
+	addEventListener(name: string, cb: (ev: MessageEvent) => void): void;
+	close(): void;
+}
+
+/** EventSource.CLOSED: it gave up and will not reconnect by itself. */
+const SOURCE_CLOSED = 2;
+/** How long to wait before a fresh source, once one gave up. */
+export const REOPEN_DELAY_MS = 5_000;
+
+/**
+ * EventSource reconnects by itself after a dropped connection, but gives up
+ * for good after an HTTP error, such as a proxy's 502 while the server
+ * restarts (a server that is stopping ends every channel, and may wait on
+ * a running turn before the next one listens). Then a fresh source is
+ * started after REOPEN_DELAY_MS, with every listener attached again; its
+ * open fires the resync like any reconnect.
+ */
+export function openEventsChannel(create: () => EventSourceLike = () => new EventSource("/api/events"), reopenDelay = REOPEN_DELAY_MS): NotifySource {
+	const listeners: Array<[string, (data: string) => void]> = [];
+	let opened: (() => void) | undefined;
+	let closed = false;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let es: EventSourceLike;
+	const attach = (name: string, cb: (data: string) => void) => es.addEventListener(name, (ev) => cb(ev.data));
+	const connect = () => {
+		const source = create();
+		es = source;
+		source.onopen = () => opened?.();
+		source.onerror = () => {
+			if (closed || source !== es || source.readyState !== SOURCE_CLOSED || timer) return;
+			timer = setTimeout(() => {
+				timer = undefined;
+				if (!closed) connect();
+			}, reopenDelay);
+		};
+		for (const [name, cb] of listeners) attach(name, cb);
+	};
+	connect();
 	return {
-		close: () => es.close(),
+		close: () => {
+			closed = true;
+			clearTimeout(timer);
+			es.close();
+		},
 		onOpen: (cb) => {
-			es.onopen = () => cb();
+			opened = cb;
 		},
 		onEvent: (name, cb) => {
-			es.addEventListener(name, (ev) => cb((ev as MessageEvent).data));
+			listeners.push([name, cb]);
+			attach(name, cb);
 		},
 	};
 }

@@ -9,7 +9,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createNotifyHub, wireSource, type NotifySource } from "../components/server-events.tsx";
+import { createNotifyHub, openEventsChannel, wireSource, type EventSourceLike, type NotifySource } from "../components/server-events.tsx";
 
 /** A source the test drives by hand — recordable, closable, honest. */
 function fakeSource() {
@@ -106,3 +106,69 @@ describe("notify hub + wireSource (the client channel wiring)", () => {
 		assert.equal(src.closed, true, "the effect's cleanup closes the source");
 	});
 });
+
+/** A browser EventSource stand-in: listeners by name, a settable readyState. */
+function fakeEventSource() {
+	const listeners = new Map<string, Array<(ev: MessageEvent) => void>>();
+	const source = {
+		readyState: 0,
+		closed: false,
+		onopen: null as EventSourceLike["onopen"],
+		onerror: null as EventSourceLike["onerror"],
+		addEventListener(name: string, cb: (ev: MessageEvent) => void) {
+			listeners.set(name, [...(listeners.get(name) ?? []), cb]);
+		},
+		close() {
+			this.closed = true;
+			this.readyState = 2;
+		},
+		emit(name: string, data: unknown) {
+			for (const cb of listeners.get(name) ?? []) cb({ data: JSON.stringify(data) } as MessageEvent);
+		},
+		open() {
+			this.readyState = 1;
+			(this.onopen as (() => void) | null)?.();
+		},
+		fail(readyState: number) {
+			this.readyState = readyState;
+			(this.onerror as (() => void) | null)?.();
+		},
+	};
+	return source;
+}
+
+describe("openEventsChannel (a source that gave up is replaced)", () => {
+	const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+	it("a dropped connection is EventSource's own retry; one that gave up (HTTP error, e.g. a proxy's 502 mid-restart) is replaced, listeners and resync intact", async () => {
+		const made: Array<ReturnType<typeof fakeEventSource>> = [];
+		const hub = createNotifyHub();
+		const seen: string[] = [];
+		let resyncs = 0;
+		hub.subscribe("chats-changed", () => seen.push(`chats-changed on ${made.length}`));
+		hub.onResync(() => resyncs++);
+		const disconnect = wireSource(openEventsChannel(() => { const source = fakeEventSource(); made.push(source); return source; }, 1), hub);
+
+		made[0]!.open();
+		made[0]!.emit("chats-changed", {});
+		made[0]!.fail(0); // CONNECTING: the browser reconnects by itself
+		await tick();
+		assert.equal(made.length, 1, "no second source while EventSource is still retrying");
+
+		made[0]!.fail(2); // CLOSED: it gave up
+		made[0]!.fail(2);
+		await tick();
+		assert.equal(made.length, 2, "exactly one fresh source");
+		made[1]!.open();
+		made[1]!.emit("chats-changed", {});
+		assert.deepEqual(seen, ["chats-changed on 1", "chats-changed on 2"], "the listeners came along");
+		assert.equal(resyncs, 2, "the fresh source's open resyncs like any reconnect");
+
+		made[1]!.fail(2);
+		disconnect(); // the window went away before the reopen
+		await tick();
+		assert.equal(made.length, 2, "a closed channel never reopens");
+		assert.equal(made[1]!.closed, true);
+	});
+});
+
