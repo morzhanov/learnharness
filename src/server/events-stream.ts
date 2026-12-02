@@ -98,6 +98,13 @@ export function eventsResponse(): Response {
 				frame(`event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`);
 			});
 			heartbeat = setInterval(() => frame(": ping\n\n"), 25_000);
+			// A first byte at once: the response's headers go out with the
+			// first chunk, and EventSource reports the connection open only
+			// then. Without it a window learnt it was connected at the first
+			// event or ping (up to 25 s), and a channel a stopping server
+			// ended before any byte arrived as "open, then gone", firing every
+			// consumer's resync into the restart gap.
+			frame(": connected\n\n");
 
 			teardown = stop;
 		},
