@@ -120,7 +120,7 @@ flowchart LR
     LEDGERS --> VIEW[Canvas and chains view]
 ```
 
-[`coverage.ts`](../src/core/coverage.ts) fingerprints teacher prose, including successful `send_to_user` text, by actual message ID. Learner text, thinking, questions, other tool results, and markers do not count. Automatic extraction is gated by `graph.enabled` and an uncovered-token threshold (default **4096**, minimum **500**). Rendering is a separate switch. Manual extraction/import routes do not themselves check the automatic-extraction switch.
+[`coverage.ts`](../src/core/coverage.ts) fingerprints teacher prose, including successful `send_to_user` text, by actual message ID. Learner text, thinking, questions, other tool results, and markers do not count. Automatic extraction is gated by `graph.enabled` and an uncovered-token threshold (default **4096**, minimum **500**). A teaching session quiet for 10 minutes with uncovered messages below that threshold has them extracted by a once-a-minute sweep ([`quiet-extraction.ts`](../src/server/quiet-extraction.ts)), so a short session still reaches the graph; practice sessions, sessions quiet for more than a week and a version already tried are skipped. Rendering is a separate switch. Manual extraction/import routes do not themselves check the automatic-extraction switch.
 
 The pipeline batches oldest uncovered messages without splitting one message. Trigger and batch budgets are distinct: current app wiring does not inject the configurable trigger value as the batch budget. Each source's batches run serially; cross-source work can overlap under the shared request-level admission gate. A process-wide FIFO lock serializes audit through merge. These registries survive module entries through `globalThis`, not separate server processes.
 

@@ -13,7 +13,8 @@ import { chatGPTStreamError } from "../agent/chatgpt-stream.ts";
 import { SubscriptionRequestCycle, type SubscriptionDispatchLifecycle } from "../agent/subscription-request-cycle.ts";
 import { reconstructRequestCause } from "../core/native-messages.ts";
 import { createJobRunner } from "../agent/subagents/runner.ts";
-import { createExtractionPipeline } from "../agent/subagents/extraction.ts";
+import { createExtractionPipeline, extractionStatuses } from "../agent/subagents/extraction.ts";
+import { startQuietSessionExtraction } from "./quiet-extraction.ts";
 import type { ModelRole } from "../../config.ts";
 import {
 	deliverJobResult,
@@ -146,6 +147,19 @@ export const extraction = createExtractionPipeline({
 	// refuses BEFORE any batch runs (the typed throw), never mid-run.
 	providerKeyMissing: (provider, tier) =>
 		providerKeyPresent(provider) ? null : providerKeyMissingEnvelope(provider, [tier]),
+});
+
+// Quiet sessions (Noema fork, quiet-extraction.ts): a session that goes quiet
+// under the chunk budget, a whole short lesson, still reaches the graph.
+startQuietSessionExtraction({
+	listChats: () => stores.chatStore.listChats(),
+	getMessages: (chatId) => stores.chatStore.getChat(chatId)?.messages ?? null,
+	readCoverage: () => stores.graphStore.readCoverage(),
+	graphEnabled: () => extractionEnabled(effectiveSettings().graph),
+	turnRunning: (chatId) => isTurnRunning(chatId),
+	extracting: (chatId) => extractionStatuses().some((run) => run.kind === "chat" && run.chatId === chatId),
+	runExtraction: (chatId) => extraction.runExtraction(chatId),
+	log: (message) => console.info(message),
 });
 
 
