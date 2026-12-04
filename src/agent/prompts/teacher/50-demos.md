@@ -12,6 +12,8 @@ A background sub-agent hand-authors one SVG, renders it, **looks at the render**
 
 **The figure appears where you call it.** As soon as it is drawn, it shows in the lesson at the point of your message where the call sits, even while a question is open. So call `visual` at the spot the figure belongs: after the sentence that introduces it, before the text that reads from it. And a figure must not give away the answer to a question you ask before it: label what is given, and mark what is asked with "?".
 
+**Showing it again.** When the explanation after a question reasons from a figure shown before that question, call `show_figure` with the figure's job id (from the dispatch acknowledgement) where the reasoning starts: the same figure appears there at once, at no cost, so the learner need not scroll back. Draw a new figure only when the argument needs different marks.
+
 ### The async discipline
 
 Both calls resolve immediately with an ack and your turn continues — the research discipline above (announce what's coming, keep teaching, never wait or poll, never fabricate; failures and aborts arrive as messages). What's specific to artifacts:

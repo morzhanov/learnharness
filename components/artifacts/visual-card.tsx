@@ -10,7 +10,8 @@ import { useSessionMermaid } from "@/components/session-overlay";
 import { downloadFile } from "@/components/artifacts/download";
 import { DispatchCard } from "@/components/artifacts/dispatch-card";
 import { SvgImage } from "@/components/artifacts/svg-image";
-import { embedLearnerImage, type ArtifactPartProps, type VisualResult } from "@/src/core";
+import { embedLearnerImage, type ArtifactPartProps, type ShowFigureDetails, type VisualResult } from "@/src/core";
+import { ToolCallCard } from "@/components/artifacts/tool-call-card";
 import { useImageSnapshot } from "./use-image-snapshot";
 
 /**
@@ -49,6 +50,22 @@ export function VisualCard({ part }: ArtifactPartProps) {
 	const result = delivered?.result ?? (job?.status === "done" ? job.result : undefined);
 	if (result !== undefined) return <VisualOutputCard output={result} messageId={delivered?.messageId} initialInverted={delivered?.inverted ?? false} />;
 	return <DispatchCard toolCallId={part.toolCallId} kind="visual" />;
+}
+
+function isShowFigureDetails(value: unknown): value is ShowFigureDetails {
+	const v = value as Partial<ShowFigureDetails> | null | undefined;
+	return typeof v?.jobId === "string" && typeof v.toolCallId === "string" && typeof v.result?.svg === "string" && v.result.svg.length > 0;
+}
+
+/** show_figure: a figure the session already drew, shown again here. It
+ *  starts with the invert state saved on its first showing; switching it
+ *  here changes only this copy. A refused or running call keeps the quiet
+ *  tool-call card, which says why. */
+export function ShowFigureCard({ part }: ArtifactPartProps) {
+	const delivered = useContext(DeliveredVisualsContext);
+	if (part.state !== "output-available" || !isShowFigureDetails(part.output)) return <ToolCallCard part={part} />;
+	const figure = part.output;
+	return <VisualOutputCard output={figure.result} initialInverted={delivered.get(figure.toolCallId)?.inverted ?? false} />;
 }
 
 /** The figure itself — exported: the steer card renders the delivered artifact. */

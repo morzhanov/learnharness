@@ -9,7 +9,9 @@ import React from "react";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { VisualCard } from "../components/artifacts/visual-card.tsx";
+import { ShowFigureCard, VisualCard } from "../components/artifacts/visual-card.tsx";
+import { artifactRenderers } from "../components/artifacts/index.ts";
+import { createShowFigureTool } from "../src/agent/tools/show-figure.ts";
 import { DeliveredVisualsContext, JobsContext } from "../components/jobs-context.ts";
 import { deliveredVisuals, shownAtCall, visualCallIds, type DeliveredVisual } from "../components/transcript-rows.ts";
 import { buildSubagentSteer, type JobRecord } from "../src/core/contracts.ts";
@@ -67,5 +69,48 @@ describe("figures in place", () => {
 		assert.match(failed, /The maker gave up\./);
 		const error = card([job({ status: "error", error: "FAILED: crashed" })]);
 		assert.ok(error.includes('data-testid="dispatch-settled"') && error.includes("failed"), "a job with no result keeps the box");
+	});
+});
+
+describe("show_figure: a figure the session already drew, shown again", () => {
+	const jobs = new Map<string, JobRecord>([
+		["job_v", job({ status: "done", result: { svg: SVG, notes: "checked" } })],
+		["job_run", job({ id: "job_run", toolCallId: "call-run" })],
+		["job_bad", job({ id: "job_bad", toolCallId: "call-bad", status: "done", result: { svg: "", notes: "gave up" } })],
+		["job_err", job({ id: "job_err", toolCallId: "call-err", status: "error", error: "crashed" })],
+		["job_r", job({ id: "job_r", kind: "research", toolCallId: "call-r", status: "done", result: { brief: "b", sources: [] } })],
+		["job_other", job({ id: "job_other", chatId: "c2", status: "done", result: { svg: SVG } })],
+	]);
+	const tool = createShowFigureTool({ chatId: "c1", jobStore: { getJob: (id) => jobs.get(id) ?? null } });
+
+	it("shows a drawn figure of this session; the record carries it whole, the teacher gets one line", async () => {
+		const result = await tool.execute("call-show", { job: "job_v" });
+		assert.deepEqual(result.content, [{ type: "text", text: "Shown to the learner again: figure job_v." }]);
+		assert.deepEqual(result.details, { jobId: "job_v", toolCallId: "call-v", result: { svg: SVG, notes: "checked" } });
+	});
+
+	it("refuses what is not a drawn figure of this session, saying why", async () => {
+		await assert.rejects(tool.execute("x", { job: "job_none" }), /There is no figure job_none in this session\./);
+		await assert.rejects(tool.execute("x", { job: "job_other" }), /There is no figure job_other in this session\./);
+		await assert.rejects(tool.execute("x", { job: "job_r" }), /job_r is a research job, not a figure\./);
+		await assert.rejects(tool.execute("x", { job: "job_run" }), /still being drawn\. It shows where you called visual/);
+		await assert.rejects(tool.execute("x", { job: "job_bad" }), /could not be made, so there is nothing to show/);
+		await assert.rejects(tool.execute("x", { job: "job_err" }), /could not be made/);
+	});
+
+	it("renders the figure with the invert state of its first showing; a refused call keeps the tool card", () => {
+		assert.equal(artifactRenderers.show_figure, ShowFigureCard);
+		const output = { jobId: "job_v", toolCallId: "call-v", result: { svg: SVG } };
+		const render = (part: Parameters<typeof ShowFigureCard>[0]["part"], delivered: ReadonlyMap<string, DeliveredVisual> = new Map()) => renderToStaticMarkup(
+			<DeliveredVisualsContext.Provider value={delivered}><ShowFigureCard part={part} /></DeliveredVisualsContext.Provider>,
+		);
+		const shown = render({ type: "tool-show_figure", state: "output-available", toolCallId: "call-show", input: { job: "job_v" }, output });
+		assert.ok(shown.includes('data-testid="visual-card"'));
+		assert.ok(!shown.includes("hue-rotate"));
+		const inverted = render({ type: "tool-show_figure", state: "output-available", toolCallId: "call-show", input: { job: "job_v" }, output }, new Map([["call-v", { messageId: "steer_job_v", result: { svg: SVG }, inverted: true }]]));
+		assert.match(inverted, /hue-rotate/);
+		const refused = render({ type: "tool-show_figure", state: "output-error", toolCallId: "call-show", input: { job: "job_run" } });
+		assert.ok(!refused.includes('data-testid="visual-card"'));
+		assert.match(refused, /job_run/, "the tool card names the figure asked for");
 	});
 });

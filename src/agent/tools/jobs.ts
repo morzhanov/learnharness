@@ -115,7 +115,7 @@ const DEMO_ACK =
 	"The tested demo arrives as a new message when ready and is rendered in the lesson; teach with it then.";
 const VISUAL_ACK =
 	"This call is fire-and-forget: continue your turn and keep teaching — do not wait, poll, or mention waiting. " +
-	"The verified figure is shown in the lesson where this call sits, as soon as it is drawn — possibly while a question is still open, so it must not give away the answer to any question you ask before it. A message tells you when it is ready; reference it then.";
+	"The verified figure is shown in the lesson where this call sits, as soon as it is drawn — possibly while a question is still open, so it must not give away the answer to any question you ask before it. A message tells you when it is ready; reference it then. To show it again further on, call show_figure with this job id.";
 const PDF_ACK =
 	"This call is fire-and-forget: continue your turn and keep teaching — do not wait, poll, or mention waiting. " +
 	"The document brief arrives as a new message when ready; weave it into the lesson and cite its pages.";

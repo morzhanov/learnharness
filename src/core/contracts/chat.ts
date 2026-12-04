@@ -10,6 +10,7 @@ import type { LhMessage } from "../native-messages.ts";
 import type { Phase3 } from "../phases.ts";
 import type { PlanNodeStatus, PlanTree } from "./plan.ts";
 import type { EmissionStats } from "./graph.ts";
+import type { VisualResult } from "./jobs.ts";
 
 // ─── Chat records (the session store's on-disk format) ───────────────────────
 
@@ -330,6 +331,14 @@ export interface ImageSnapshot {
 	data: string;
 	width: number;
 	height: number;
+}
+
+/** The show_figure record payload: an already drawn figure, shown again.
+ *  `toolCallId` is the visual call that drew it (its saved invert state). */
+export interface ShowFigureDetails {
+	jobId: string;
+	toolCallId: string;
+	result: VisualResult;
 }
 
 /** The show_image record payload. Its session-owned snapshot is never model-facing. */
