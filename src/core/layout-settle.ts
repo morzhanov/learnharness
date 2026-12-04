@@ -1,6 +1,6 @@
 import type { GraphChain, GraphNode, Position } from "./contracts.ts";
 import { CLUSTER_PULL_STRENGTH, incrementalLayout } from "./layout.ts";
-import { regionPullLayers } from "./region-tree.ts";
+import { regionPullLayers, regionSeparationGroups } from "./region-tree.ts";
 import { attachImpToCommunities, birthSessionPartition } from "./session-clusters.ts";
 import { sourceRegions } from "./source-regions.ts";
 import type { SourceOrganization } from "./source-organization.ts";
@@ -70,8 +70,11 @@ export function settleGraphLayout(graphStore: {
 	// FOLDER HIERARCHY (owner, 2026-12-02): the same regions the snapshot
 	// derives, every group pulled (no hull filter, like the flat path).
 	if (regions?.groupByFolders) {
+		const derived = sourceRegions(graph, regions.organization, () => null);
 		const next = incrementalLayout(view.nodes, view.edges, previous, {
-			pullLayers: regionPullLayers(sourceRegions(graph, regions.organization, () => null), CLUSTER_PULL_STRENGTH),
+			pullLayers: regionPullLayers(derived, CLUSTER_PULL_STRENGTH),
+			// The curricula kept apart (owner, 2026-12-04).
+			separation: regionSeparationGroups(derived),
 			logicalEdges: view.logicalEdges,
 			impLinks: view.impLinks,
 			...(options.anchorRetention !== undefined ? { anchorRetention: options.anchorRetention } : {}),

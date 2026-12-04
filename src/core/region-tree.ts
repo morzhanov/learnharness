@@ -114,3 +114,40 @@ export function regionPullLayers(regions: readonly Region[], base: number, minSi
 	}
 	return layers.filter((layer) => layer.clusters.length > 0);
 }
+
+/**
+ * The curricula, to keep apart (owner, 2026-12-04): the top-level folders
+ * that hold folders, as groups of every node under them, when there are two
+ * or more. Links across curricula (calculus builds on algebra) pulled one
+ * into the other and the weak galaxy pull could not hold them; the layout
+ * now pushes overlapping ones apart (layout.ts clusterSeparation), so each
+ * curriculum is an island and its links to another are bridges. A source in
+ * no folder, or a top folder of files only, is not kept apart.
+ */
+export function regionSeparationGroups(regions: readonly Region[]): Array<{ members: string[] }> {
+	const byId = new Map(regions.map((region) => [region.id, region]));
+	const topOf = (region: Region): Region => {
+		let at = region;
+		for (let hops = 0; at.parentId !== null && hops < regions.length; hops++) {
+			const parent = byId.get(at.parentId);
+			if (!parent) break;
+			at = parent;
+		}
+		return at;
+	};
+	const groups = new Map<string, string[]>();
+	for (const region of regions) {
+		if (region.members.length === 0 || region.depth < 2) continue;
+		const top = topOf(region);
+		const members = groups.get(top.id) ?? [];
+		for (const id of region.members) members.push(id);
+		groups.set(top.id, members);
+	}
+	// A curriculum's nodes sitting directly in it, or in a module folder, belong to it too.
+	for (const region of regions) {
+		if (region.members.length === 0 || region.depth >= 2) continue;
+		const members = groups.get(topOf(region).id);
+		if (members) for (const id of region.members) members.push(id);
+	}
+	return groups.size >= 2 ? [...groups.values()].map((members) => ({ members: [...new Set(members)].sort() })) : [];
+}

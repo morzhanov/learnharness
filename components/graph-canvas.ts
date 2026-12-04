@@ -76,6 +76,9 @@ import {
 	regionCuts,
 	regionLevels,
 	regionPullLayers,
+	regionSeparationGroups,
+	SEPARATION_GAP,
+	SEPARATION_STRENGTH,
 	type Region,
 	type RegionLevelKind,
 } from "@/src/core";
@@ -471,6 +474,29 @@ export function bandAlphas(ratio: number, labelZoom: number, levels: number, ste
 	for (let k = 1; k < levels; k++) alphas.push(clamp01(labelAlpha(ratio, gate(k)) - labelAlpha(ratio, gate(k - 1))));
 	alphas.push(clamp01(1 - labelAlpha(ratio, gate(Math.max(levels - 1, 0)))));
 	return alphas;
+}
+
+type LabelBox = [number, number, number, number];
+
+/**
+ * Where a region label goes: the vertical shift that keeps its box clear of
+ * the labels already placed, or null to leave it out. A label that may be
+ * left out (a module's, a lesson's) goes at its centroid or not at all, the
+ * map-label rule: zooming in makes room. A curriculum's label is never left
+ * out (owner, 2026-12-04: two curricula's names fell on one spot and one
+ * vanished); it moves up or down by whole label heights to the nearest free
+ * spot, and with none free it is drawn at its centroid anyway. Pure.
+ */
+export function labelShift(box: LabelBox, placed: readonly LabelBox[], keep: boolean, tries = 6): number | null {
+	const clear = (dy: number) => !placed.some((o) => box[0] < o[2] && box[2] > o[0] && box[1] + dy < o[3] && box[3] + dy > o[1]);
+	if (clear(0)) return 0;
+	if (!keep) return null;
+	const step = (box[3] - box[1]) * 1.1;
+	for (let i = 1; i <= tries; i++) {
+		if (clear(i * step)) return i * step;
+		if (clear(-i * step)) return -i * step;
+	}
+	return 0;
 }
 
 /** A region label as the draw pass places it: centroid, hue, zoom bands, size. */
@@ -1435,9 +1461,12 @@ export class GraphCanvasRenderer {
 				// the same groups the server settle pulls (core/region-tree.ts).
 				if (!data.regions) return { clusterPull: data.clusters.length > 0 ? { clusters: data.clusters, strength: t.clusterPull } : undefined };
 				const layers = regionPullLayers(data.regions, t.clusterPull, MIN_CLUSTER_SIZE);
+				const apart = regionSeparationGroups(data.regions);
 				return {
 					clusterPull: layers[0] ? { clusters: layers[0].clusters, strength: 0 } : undefined,
 					clusterPullLayers: layers.slice(1).map((layer) => ({ clusters: layer.clusters, strength: 0 })),
+					// The curricula kept apart, as the server settle keeps them (owner, 2026-12-04).
+					...(apart.length >= 2 ? { clusterSeparation: { groups: apart, gap: SEPARATION_GAP, strength: SEPARATION_STRENGTH } } : {}),
 				};
 			})(),
 			depthAnchor:
@@ -1848,6 +1877,8 @@ export class GraphCanvasRenderer {
 			// first, then biggest group first; one that would overlap a
 			// placed label is skipped — zooming in makes room and it appears
 			// (the map-label rule). Boxes are world units at this zoom.
+			// A curriculum's (galaxy) label is never skipped: it moves to the
+			// nearest free spot above or below (labelShift, owner 2026-12-04).
 			const candidates: Array<{ rm: RegionLabelMeta; alpha: number }> = [];
 			for (const rm of this.regionMeta) {
 				if (!rm.lines || !settings.regionLabelLevels[rm.kind]) continue;
@@ -1866,14 +1897,15 @@ export class GraphCanvasRenderer {
 				let width = 0;
 				for (const line of lines) width = Math.max(width, ctx.measureText(line).width);
 				const pad = lineH * 0.2;
-				const box: [number, number, number, number] = [rm.cx - width / 2 - pad, rm.cy - (lines.length * lineH) / 2 - pad, rm.cx + width / 2 + pad, rm.cy + (lines.length * lineH) / 2 + pad];
-				if (placed.some((o) => box[0] < o[2] && box[2] > o[0] && box[1] < o[3] && box[3] > o[1])) continue;
-				placed.push(box);
+				const box: LabelBox = [rm.cx - width / 2 - pad, rm.cy - (lines.length * lineH) / 2 - pad, rm.cx + width / 2 + pad, rm.cy + (lines.length * lineH) / 2 + pad];
+				const dy = labelShift(box, placed, rm.kind === "galaxy");
+				if (dy === null) continue;
+				placed.push([box[0], box[1] + dy, box[2], box[3] + dy]);
 				ctx.globalAlpha = alpha;
 				ctx.fillStyle = `hsla(${rm.hue}, 55%, ${data.colors.clusterLightness.label}%, 0.85)`;
 				const firstOffset = (-(lines.length - 1) / 2) * lineH;
 				for (let i = 0; i < lines.length; i++) {
-					ctx.fillText(lines[i]!, rm.cx, rm.cy + firstOffset + i * lineH);
+					ctx.fillText(lines[i]!, rm.cx, rm.cy + dy + firstOffset + i * lineH);
 				}
 			}
 			ctx.restore();

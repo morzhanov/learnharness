@@ -210,6 +210,13 @@ export interface SimOptions {
 		clusters: ReadonlyArray<{ members: ReadonlyArray<string>; strength?: number }>;
 		strength: number;
 	}>;
+	/** Keep groups apart (the curricula, owner 2026-12-04 — core/region-tree.ts
+	 *  regionSeparationGroups): when two groups' extents overlap, each moves
+	 *  away from the other along the line between their centroids, the
+	 *  smaller one further, until `gap` world units lie between them. A
+	 *  group's extent is its RMS radius × SEPARATION_SPREAD. Absent, fewer
+	 *  than two groups or strength 0 = force off. */
+	clusterSeparation?: { groups: ReadonlyArray<{ members: ReadonlyArray<string> }>; gap: number; strength: number };
 }
 
 /** Link input: edges are undirected for layout purposes. */
@@ -258,6 +265,67 @@ export const INCREMENTAL_GRAVITY = 0.12;
  *  compact enough to read as blobs, weak enough that cluster shape is
  *  still the edge network's). */
 export const CLUSTER_PULL_STRENGTH = 0.15;
+/** Curricula kept apart (owner, 2026-12-04): the empty margin between two
+ *  of them, the push's strength, and the extent a group's RMS radius stands
+ *  for (most of its nodes lie within it). */
+export const SEPARATION_GAP = 160;
+export const SEPARATION_STRENGTH = 0.3;
+export const SEPARATION_SPREAD = 1.5;
+
+/**
+ * Move overlapping groups apart rigidly (the curricula, before a settle):
+ * each overlapping pair is moved apart along the line between its
+ * centroids, the smaller group further, a damped share per round, until
+ * `gap` lies between their extents. A saved layout whose curricula grew into
+ * one another separates at once, each curriculum keeping its own
+ * arrangement; the settle's anchors would otherwise hold it where it was.
+ * Mutates `positions`; nodes without a position are left alone.
+ */
+export function separateGroups(
+	positions: Map<string, Position>,
+	groups: ReadonlyArray<{ members: ReadonlyArray<string> }>,
+	gap = SEPARATION_GAP,
+	rounds = 40,
+): void {
+	if (groups.length < 2) return;
+	for (let round = 0; round < rounds; round++) {
+		const stats = groups.map((group) => {
+			let n = 0, sx = 0, sy = 0;
+			for (const id of group.members) { const p = positions.get(id); if (p) { n++; sx += p.x; sy += p.y; } }
+			if (n < 2) return null;
+			const cx = sx / n, cy = sy / n;
+			let ss = 0;
+			for (const id of group.members) { const p = positions.get(id); if (p) ss += (p.x - cx) ** 2 + (p.y - cy) ** 2; }
+			return { n, cx, cy, r: Math.sqrt(ss / n) * SEPARATION_SPREAD };
+		});
+		const shift = groups.map(() => ({ x: 0, y: 0 }));
+		let moved = false;
+		for (let a = 0; a < stats.length; a++) {
+			const A = stats[a];
+			if (!A) continue;
+			for (let b = a + 1; b < stats.length; b++) {
+				const B = stats[b];
+				if (!B) continue;
+				const dx = B.cx - A.cx, dy = B.cy - A.cy;
+				const d = Math.hypot(dx, dy);
+				const overlap = A.r + B.r + gap - d;
+				if (overlap <= 1e-6) continue;
+				moved = true;
+				const ux = d > 1e-9 ? dx / d : 1, uy = d > 1e-9 ? dy / d : 0;
+				// Half the remaining overlap per round: several groups converge without overshoot.
+				const step = overlap * 0.5, shareA = B.n / (A.n + B.n);
+				shift[a]!.x -= ux * step * shareA; shift[a]!.y -= uy * step * shareA;
+				shift[b]!.x += ux * step * (1 - shareA); shift[b]!.y += uy * step * (1 - shareA);
+			}
+		}
+		if (!moved) return;
+		groups.forEach((group, gi) => {
+			const { x, y } = shift[gi]!;
+			if (x === 0 && y === 0) return;
+			for (const id of group.members) { const p = positions.get(id); if (p) positions.set(id, { x: p.x + x, y: p.y + y }); }
+		});
+	}
+}
 
 /**
  * The one force set. Returns a STOPPED simulation — callers drive it
@@ -478,6 +546,87 @@ export function createGraphSimulation(
 	if (options.clusterPull) addClusterPull("clusterPull", options.clusterPull);
 	options.clusterPullLayers?.forEach((layer, index) => addClusterPull(`clusterPull:${index + 1}`, layer));
 
+	// Groups kept apart (the curricula): per tick, each group's centroid and
+	// RMS radius; every overlapping pair is pushed apart along the line
+	// between the centroids, a group's share of the push the other's share of
+	// the pair's nodes (the smaller moves further); the push moves a group as
+	// a whole. O(n + groups²). The depth modes as for the pull: vertical →
+	// x only, radial → tangential only, orphans the full push.
+	const separation = options.clusterSeparation;
+	if (separation && separation.strength > 0 && separation.groups.length >= 2) {
+		const groupIdx = new Map<string, number>();
+		separation.groups.forEach((group, i) => { for (const id of group.members) groupIdx.set(id, i); });
+		const nodeGroup = nodes.map((n) => groupIdx.get(n.id) ?? -1);
+		const k = separation.groups.length;
+		const sumX = new Float64Array(k), sumY = new Float64Array(k), cnt = new Float64Array(k), spread = new Float64Array(k);
+		const pushX = new Float64Array(k), pushY = new Float64Array(k);
+		const ringCx = options.depthAnchor?.center?.x ?? 0;
+		const ringCy = options.depthAnchor?.center?.y ?? 0;
+		sim.force("clusterSeparation", (alpha: number) => {
+			sumX.fill(0); sumY.fill(0); cnt.fill(0); spread.fill(0); pushX.fill(0); pushY.fill(0);
+			for (let i = 0; i < nodes.length; i++) {
+				const gi = nodeGroup[i]!;
+				if (gi < 0) continue;
+				sumX[gi] = sumX[gi]! + (nodes[i]!.x ?? 0);
+				sumY[gi] = sumY[gi]! + (nodes[i]!.y ?? 0);
+				cnt[gi] = cnt[gi]! + 1;
+			}
+			for (let i = 0; i < nodes.length; i++) {
+				const gi = nodeGroup[i]!;
+				if (gi < 0) continue;
+				const dx = (nodes[i]!.x ?? 0) - sumX[gi]! / cnt[gi]!;
+				const dy = (nodes[i]!.y ?? 0) - sumY[gi]! / cnt[gi]!;
+				spread[gi] = spread[gi]! + dx * dx + dy * dy;
+			}
+			for (let a = 0; a < k; a++) {
+				if (cnt[a]! < 2) continue;
+				const ra = Math.sqrt(spread[a]! / cnt[a]!) * SEPARATION_SPREAD;
+				for (let b = a + 1; b < k; b++) {
+					if (cnt[b]! < 2) continue;
+					const rb = Math.sqrt(spread[b]! / cnt[b]!) * SEPARATION_SPREAD;
+					const dx = sumX[b]! / cnt[b]! - sumX[a]! / cnt[a]!;
+					const dy = sumY[b]! / cnt[b]! - sumY[a]! / cnt[a]!;
+					const d = Math.hypot(dx, dy);
+					const overlap = ra + rb + separation.gap - d;
+					if (overlap <= 0) continue;
+					// Coincident centroids: a deterministic axis.
+					const ux = d > 1e-9 ? dx / d : 1;
+					const uy = d > 1e-9 ? dy / d : 0;
+					const shareA = cnt[b]! / (cnt[a]! + cnt[b]!);
+					pushX[a] = pushX[a]! - ux * overlap * shareA;
+					pushY[a] = pushY[a]! - uy * overlap * shareA;
+					pushX[b] = pushX[b]! + ux * overlap * (1 - shareA);
+					pushY[b] = pushY[b]! + uy * overlap * (1 - shareA);
+				}
+			}
+			const scale = separation.strength * alpha;
+			for (let i = 0; i < nodes.length; i++) {
+				const gi = nodeGroup[i]!;
+				if (gi < 0 || (pushX[gi] === 0 && pushY[gi] === 0)) continue;
+				const n = nodes[i]!;
+				const px = pushX[gi]!, py = pushY[gi]!;
+				if (orphan && orphan[i]) {
+					n.vx = (n.vx ?? 0) + px * scale;
+					n.vy = (n.vy ?? 0) + py * scale;
+				} else if (mode === "vertical") {
+					n.vx = (n.vx ?? 0) + px * scale;
+				} else if (mode === "radial") {
+					const rx = (n.x ?? 0) - ringCx;
+					const ry = (n.y ?? 0) - ringCy;
+					const r2 = rx * rx + ry * ry;
+					if (r2 > 1e-18) {
+						const dot = (px * rx + py * ry) / r2;
+						n.vx = (n.vx ?? 0) + (px - dot * rx) * scale;
+						n.vy = (n.vy ?? 0) + (py - dot * ry) * scale;
+					}
+				} else {
+					n.vx = (n.vx ?? 0) + px * scale;
+					n.vy = (n.vy ?? 0) + py * scale;
+				}
+			}
+		});
+	}
+
 	// ── Inference-depth anchoring ────────────────────────────────────────
 	// The rank is COMPUTED (not simulated): per-node target scalar derived
 	// from inferenceDepths, then one O(n) pull pass per tick. Soft knob —
@@ -546,6 +695,8 @@ export interface IncrementalLayoutOptions {
 	 *  when given, it replaces `clusters` — the first layer is the cluster
 	 *  pull, the rest are further passes. Strengths are absolute. */
 	pullLayers?: ReadonlyArray<{ clusters: ReadonlyArray<{ members: ReadonlyArray<string>; strength: number }> }>;
+	/** Groups kept apart (core/region-tree.ts regionSeparationGroups); see SimOptions.clusterSeparation. */
+	separation?: ReadonlyArray<{ members: ReadonlyArray<string> }>;
 	/** Inference-depth anchoring (see DepthAnchor). `center` defaults to
 	 *  the anchored core's centroid. */
 	depthAnchor?: DepthAnchor;
@@ -576,6 +727,10 @@ export function incrementalLayout(
 		const prev = previous.get(node.id);
 		if (prev) anchors.set(node.id, { x: prev.x, y: prev.y });
 	}
+	// The curricula apart first (owner, 2026-12-04), rigidly: the anchors
+	// would otherwise hold overlapping ones where they were. Not in the depth
+	// modes, whose rows and rings are meaning; the force still acts there.
+	if (options.separation && options.separation.length >= 2 && (options.depthAnchor?.mode ?? "off") === "off") separateGroups(anchors, options.separation);
 
 	// The anchored core's bounding box + centroid, for rim seeds.
 	let minX = Infinity;
@@ -690,6 +845,7 @@ export function incrementalLayout(
 				? { clusters: options.clusters, strength: options.clusterPullStrength ?? CLUSTER_PULL_STRENGTH }
 				: undefined,
 		clusterPullLayers: options.pullLayers?.slice(1).map((layer) => ({ clusters: layer.clusters, strength: 0 })),
+		...(options.separation && options.separation.length >= 2 ? { clusterSeparation: { groups: options.separation, gap: SEPARATION_GAP, strength: SEPARATION_STRENGTH } } : {}),
 		depthAnchor:
 			options.depthAnchor && options.depthAnchor.mode !== "off"
 				? { ...options.depthAnchor, center: options.depthAnchor.center ?? { x: cx, y: cy } }
