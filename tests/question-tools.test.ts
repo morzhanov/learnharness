@@ -486,5 +486,7 @@ describe("tool descriptions carry mechanics only, no question-craft", () => {
 		);
 		assert.ok(shared.includes("asymmetry"), "the option craft moved here, not deleted");
 		assert.ok(shared.includes("TRANSCRIBED SPEECH"), "the dictation-leniency note lives here");
+		// A check whose options missed its own answer (2026-12-04): solve first, then write the options.
+		assert.ok(shared.includes("Solve it before you write a single option") && shared.includes("exactly one option is true"), "the solve-first rule lives here");
 	});
 });
