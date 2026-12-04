@@ -17,7 +17,8 @@ import { BrailleSpinner } from "@/components/braille-spinner";
  *   running     → live activity card (activity line + elapsed)
  *   done/error  → quiet one-liner ("finished" / "failed") — the artifact
  *                 itself arrives in the steer message right below, so the
- *                 box must not duplicate it.
+ *                 box must not duplicate it. A figure is the exception: it
+ *                 shows in place of this box (VisualCard).
  */
 const KIND_LABEL: Record<JobKind, string> = {
 	research: "Research agent",

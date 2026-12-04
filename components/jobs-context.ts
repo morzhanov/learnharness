@@ -2,6 +2,7 @@
 
 import { createContext } from "react";
 import type { JobRecord } from "@/src/core";
+import type { DeliveredVisual } from "./transcript-rows";
 
 /**
  * Background-job observability channel (contracts.ts "THE ASYNC PROTOCOL" §4).
@@ -16,3 +17,8 @@ import type { JobRecord } from "@/src/core";
  * to the composition root and the cards became pure renderers of this data.
  */
 export const JobsContext = createContext<JobRecord[]>([]);
+
+/** The figures already delivered into the transcript, by the id of the
+ *  `visual` call that asked for each: the call's card shows the figure in
+ *  place, with the invert state saved on the delivery. */
+export const DeliveredVisualsContext = createContext<ReadonlyMap<string, DeliveredVisual>>(new Map());

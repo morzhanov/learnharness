@@ -399,7 +399,7 @@ function steerText(kind: JobKind, result: JobResult): string {
 		return `The annotated image is drawn, verified by inspection, and rendered in the lesson. Maker notes: ${
 			(result as VisualResult).notes ?? "(none)"
 		}.\nReference its marks as you teach.`;
-	return `The figure is drawn, verified by inspection, and rendered in the lesson. Maker notes: ${
+	return `The figure is drawn, verified by inspection, and shown in the lesson where you called visual. Maker notes: ${
 		(result as VisualResult).notes ?? "(none)"
 	}.\nReference its elements as you teach.`;
 }

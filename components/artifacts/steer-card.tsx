@@ -24,6 +24,8 @@ import { WorkerResultDetails } from "@/components/artifacts/worker-result-presen
  *     into the lesson anyway. Failures keep the failure card (the brief
  *     explains what went wrong).
  *   demo / visual — the artifact itself (sandboxed iframe / sanitized SVG).
+ *     A figure whose call is in the transcript is shown at that call instead
+ *     (VisualCard), and chat.tsx skips this card for it (shownAtCall).
  *     The sub-agent's verification notes are model-facing glue and do NOT
  *     render; only a failure note does.
  *   plugin — the separate later task outcome, with an optional registered

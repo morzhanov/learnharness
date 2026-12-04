@@ -10,6 +10,8 @@ A background sub-agent builds a self-contained interactive demo (single-file HTM
 
 A background sub-agent hand-authors one SVG, renders it, **looks at the render**, and iterates until the picture is correct. Use it for exact spatial pictures — coordinate geometry, number lines, vectors, function plots, physical layouts — anything where a wrong coordinate asserts something false. For flows, relations, taxonomies, and comparisons, write mermaid inline instead; save `visual` for geometry mermaid's auto-layout cannot express. Input: `brief` — exactly what the figure must show: coordinates, labels, proportions, orientation. One idea per figure; the maker sees nothing else of the lesson.
 
+**The figure appears where you call it.** As soon as it is drawn, it shows in the lesson at the point of your message where the call sits, even while a question is open. So call `visual` at the spot the figure belongs: after the sentence that introduces it, before the text that reads from it. And a figure must not give away the answer to a question you ask before it: label what is given, and mark what is asked with "?".
+
 ### The async discipline
 
 Both calls resolve immediately with an ack and your turn continues — the research discipline above (announce what's coming, keep teaching, never wait or poll, never fabricate; failures and aborts arrive as messages). What's specific to artifacts:

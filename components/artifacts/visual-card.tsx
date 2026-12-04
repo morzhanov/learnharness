@@ -2,6 +2,7 @@
 
 import { useContext, useState } from "react";
 import { ChatActionsContext } from "@/components/chat";
+import { DeliveredVisualsContext, JobsContext } from "@/components/jobs-context";
 import { DownloadIcon, MaximizeIcon } from "lucide-react";
 import { InvertDiscIcon } from "@/components/artifacts/invert-disc";
 import { Toggle } from "@/components/settings/controls";
@@ -14,9 +15,12 @@ import { useImageSnapshot } from "./use-image-snapshot";
 
 /**
  * Visual artifact card (W6 → ack protocol): the tool part's output is the
- * dispatch ack, so the tool-call box is the DispatchCard (live status via
- * the chat view's jobs feed). The SVG itself renders from the steer message
- * (sub-agent result delivery) via VisualOutputCard.
+ * dispatch ack. While the figure is drawn the box is the DispatchCard (live
+ * status via the chat view's jobs feed); once it is drawn, the figure itself
+ * shows HERE, where the teacher placed the call in its message, at once,
+ * even while a question holds back its delivery to the teacher. The delivery
+ * row then shows nothing (transcript-rows shownAtCall); its record still
+ * carries the figure and the invert state.
  *
  * Both display modes use an SVG image document: generated markup and its
  * styles never join the app's DOM. Downloads still contain the original SVG.
@@ -37,7 +41,13 @@ export function svgNaturalWidth(svg: string): number | null {
 }
 
 export function VisualCard({ part }: ArtifactPartProps) {
+	const jobs = useContext(JobsContext);
+	const delivered = useContext(DeliveredVisualsContext).get(part.toolCallId);
 	if (part.state !== "output-available") return null;
+	// The delivered record first; before delivery, the finished job's result.
+	const job = jobs.find((candidate) => candidate.toolCallId === part.toolCallId);
+	const result = delivered?.result ?? (job?.status === "done" ? job.result : undefined);
+	if (result !== undefined) return <VisualOutputCard output={result} messageId={delivered?.messageId} initialInverted={delivered?.inverted ?? false} />;
 	return <DispatchCard toolCallId={part.toolCallId} kind="visual" />;
 }
 
