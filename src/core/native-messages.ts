@@ -163,6 +163,22 @@ export function sendToUserText(block: unknown): string | undefined {
 	return typeof message === "string" && message.trim() ? message : undefined;
 }
 
+const proseWords = (text: string): string[] => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const wordPairs = (words: readonly string[]): string[] => words.slice(1).map((word, i) => `${words[i]} ${word}`);
+
+/** Whether `text` says again what `sent` says: the same words, give or take
+ *  punctuation, markup and a few edits (at least 4 in 5 of its word pairs
+ *  appear in `sent`). A text of fewer than four words must match exactly. */
+export function repeatsProse(text: string, sent: string): boolean {
+	const words = proseWords(text);
+	if (words.length === 0) return false;
+	const other = proseWords(sent);
+	if (words.length < 4) return words.join(" ") === other.join(" ");
+	const pairs = wordPairs(words);
+	const known = new Set(wordPairs(other));
+	return pairs.filter((pair) => known.has(pair)).length >= 0.8 * pairs.length;
+}
+
 /** Learner-facing prose, in content order. Only the explicit output tool
  * joins ordinary text here — thinking and all other tool inputs stay out.
  * Shared by coverage/extraction and Markdown; native history stays intact. */

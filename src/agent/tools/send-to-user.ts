@@ -21,6 +21,12 @@ export function sendToUserApplies(
 	return (kind === "prober" || kind === "teacher") && !toolsOverridden && needsSendToUser(model);
 }
 
+/** The acknowledgement, read right after each send: the moment a model
+ *  otherwise tends to close its turn with a plain-text recap of it. */
+export const SEND_TO_USER_ACK =
+	"Shown to the learner. Do not restate it in ordinary text, which would reach them as a second copy; " +
+	"continue with your next tool, or end the turn without writing anything more.";
+
 const sendToUserInput = Type.Object({
 	message: Type.String({
 		minLength: 1,
@@ -43,12 +49,13 @@ export const sendToUserTool: AgentTool<typeof sendToUserInput> = {
 		"Ordinary response text may be converted into summarized thinking instead of reaching the learner. " +
 		"**Never rely on ordinary response text to communicate with the learner. Thinking is not delivery.**\n\n" +
 		"Put the complete message in `message`. Markdown and LaTeX are supported. " +
-		"Do not duplicate it in ordinary response text.\n\n" +
+		"Do not duplicate it in ordinary response text: where ordinary text does reach the learner, a recap or " +
+		"repeat of what you sent shows up as a second copy of it.\n\n" +
 		"Question content still belongs in the appropriate question tool; send any accompanying teaching or " +
 		"commentary through `send_to_user` before calling that tool.\n\n" +
 		"This tool does not pause or end your turn. Continue with other tools when needed. " +
 		"After delivering your final message, end the turn without additional ordinary response text.",
 	parameters: sendToUserInput,
 	executionMode: "sequential",
-	execute: serverExecute(SEND_TO_USER_TOOL, sendToUserInput, () => "Message received for display."),
+	execute: serverExecute(SEND_TO_USER_TOOL, sendToUserInput, () => SEND_TO_USER_ACK),
 };

@@ -35,11 +35,11 @@ after(() => {
 	fs.rmSync(scratch, { recursive: true, force: true });
 });
 
-const { sendToUserTool } = await import("../src/agent/tools/send-to-user.ts");
+const { SEND_TO_USER_ACK, sendToUserTool } = await import("../src/agent/tools/send-to-user.ts");
 const { practiceTools } = await import("../src/agent/tools/practice.ts");
 const { NARRATION_BLOCK_REASON, NARRATION_GUARD_MAX_BLOCKS, SEND_TO_USER_DELIVERY_RULE } = await import("../src/agent/narration-guard.ts");
 const { bareQuestionTools, createProberAgent, createTeacherAgent, createPracticeAgent, composeInstructions } = await import("../src/agent/teacher-agent.ts");
-const { SEND_TO_USER_TOOL, activeProblemOf, asAgentMessages, danglingQuestionOf, newUserMessage, sendToUserText, toLlmMessages, userFacingTextOf } = await import("../src/core/native-messages.ts");
+const { SEND_TO_USER_TOOL, activeProblemOf, asAgentMessages, danglingQuestionOf, newUserMessage, repeatsProse, sendToUserText, toLlmMessages, userFacingTextOf } = await import("../src/core/native-messages.ts");
 const { coverageOf, messageFingerprint, messageViewLines, teacherProseBlocks } = await import("../src/core/coverage.ts");
 const { projectView } = await import("../src/core/view.ts");
 const { sessionMarkdown } = await import("../src/core/session-markdown.ts");
@@ -149,7 +149,8 @@ describe("send_to_user mechanics", () => {
 		assert.ok(!result.isError);
 		assert.ok(!result.terminate);
 		assert.ok(!JSON.stringify(result).includes(message));
-		assert.deepEqual(result.content, [{ type: "text", text: "Message received for display." }]);
+		assert.deepEqual(result.content, [{ type: "text", text: SEND_TO_USER_ACK }]);
+		assert.match(SEND_TO_USER_ACK, /second copy/);
 	});
 
 	it("only extracts the output tool's nonblank message, without modifying it", () => {
@@ -177,6 +178,30 @@ describe("send_to_user transcript projection", () => {
 		assert.deepEqual(view[0]!.parts.filter((p) => p.type === "text").map((p) => p.id), ["a1-t0", "a1-t1", "a1-t2"]);
 		assert.deepEqual(messages, before, "projection never rewrites native content");
 		assert.deepEqual(projectView(JSON.parse(JSON.stringify(messages))), view, "reload is identical, without consulting a provider gate");
+	});
+
+	it("shows prose once when the same message writes it as text and sends it too", () => {
+		// The shape of a real lesson turn: the text, then the same prose sent with small edits.
+		const written = "Right, and your thinking shows exactly why. $\\angle P = \\angle Q$ makes $QR = PR$, but $PQ$ is opposite the $100^\\circ$ angle, so it isn't one of the equal pair.";
+		const sentCopy = "Right, and your thinking shows exactly why. $\\angle P = \\angle Q$ makes $QR = PR$. But $PQ$ is opposite the $100^\\circ$ angle, so it isn't one of the equal pair.";
+		const messages = [assistant([fauxText(written), outputCall(sentCopy), fauxToolCall("quiz", { question: "Q?" }, { id: "quiz-1" })]), ack()];
+		assert.deepEqual(prose(projectView(messages)), [sentCopy]);
+		assert.deepEqual(projectView(messages)[0]!.parts.filter((p) => p.type === "text").map((p) => p.id), ["a1-t0"]);
+		// Different prose beside the call stays, and so does text whose send failed.
+		assert.deepEqual(prose(projectView([assistant([fauxText("A different opening line."), outputCall(sentCopy)]), ack()])), ["A different opening line.", sentCopy]);
+		assert.deepEqual(prose(projectView([assistant([fauxText(written), outputCall(sentCopy)]), ack("send-1", true)])), [written]);
+		// Only the same message counts: a recap in a later message is not touched here.
+		assert.deepEqual(prose(projectView([assistant([outputCall(sentCopy)]), ack(), assistant([fauxText(written)], "a2")])), [sentCopy, written]);
+	});
+
+	it("repeatsProse: the same words give or take punctuation and a few edits, never a fragment or another text", () => {
+		assert.ok(repeatsProse("**Right.** The base angles are equal.", "Right: the base angles are equal!"));
+		assert.ok(repeatsProse("The exterior angle equals the sum of the two remote interior angles, always.", "Recall it now. The exterior angle equals the sum of the two remote interior angles, always."));
+		assert.ok(!repeatsProse("The exterior angle equals the sum of the two remote angles.", "The interior angles of a triangle add to 180 degrees."));
+		assert.ok(!repeatsProse("Lesson complete. Here is a recap of the four starting facts and the mistakes to look at again.", "Both correct. You also rejected 4, 5, 9 and 6, 10, 3."));
+		assert.ok(repeatsProse("Right.", "right"));
+		assert.ok(!repeatsProse("Right.", "Right. And here is the next idea."));
+		assert.ok(!repeatsProse("  ", "anything"));
 	});
 
 	it("streams available arguments as replacing prose, never as a live tool card", () => {
