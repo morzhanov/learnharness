@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2Icon, MicIcon } from "lucide-react";
 import { useSettingsDialog } from "@/components/settings/settings-dialog";
+import { useSettingsSaved } from "@/components/settings-signal";
 import { Hint } from "@/components/ui/hint";
 import { deepgramListenUrl, type DictationLanguage } from "@/src/core";
 import { useDictationLanguage } from "@/components/dictation-preference";
@@ -756,7 +757,46 @@ export function useDictation({ append, destination = "primary", disabled = false
  *   error     the wide button again, label swapped for the failure reason
  *             (full text in the tooltip), cleared on the next click.
  */
-export function DictationBar({ dictation, disabled = false }: { dictation: Dictation; disabled?: boolean }) {
+export function DictationBar(props: { dictation: Dictation; disabled?: boolean }) {
+	// OWNER RULING (2026-12-05): without a Deepgram key there is no
+	// dictation, so no button. Hidden only once a read says the key is
+	// missing; a pending or failed read keeps it.
+	return useDictationKey() === false ? null : <DictationControls {...props} />;
+}
+
+/** Is a Deepgram key among the key statuses? */
+export function dictationKeyPresent(keys: readonly { id: string; present: boolean }[]): boolean {
+	return keys.some((key) => key.id === DEEPGRAM_KEY_ID && key.present);
+}
+
+let dictationKeyKnown: boolean | undefined;
+let dictationKeyRead: Promise<boolean | undefined> | undefined;
+function readDictationKey(): Promise<boolean | undefined> {
+	dictationKeyRead ??= fetch("/api/keys")
+		.then(async (res) => res.ok ? dictationKeyPresent(((await res.json()) as { keys?: { id: string; present: boolean }[] }).keys ?? []) : undefined)
+		.catch(() => undefined)
+		.then((present) => { dictationKeyKnown = present; return present; });
+	return dictationKeyRead;
+}
+
+/** Whether a Deepgram key is set: undefined until a read says. One read
+ *  serves every composer; a key saved or deleted reads again. */
+function useDictationKey(): boolean | undefined {
+	const [present, setPresent] = useState(dictationKeyKnown);
+	useEffect(() => {
+		let live = true;
+		void readDictationKey().then((value) => { if (live) setPresent(value); });
+		return () => { live = false; };
+	}, []);
+	useSettingsSaved((section) => {
+		if (section !== "keys") return;
+		dictationKeyRead = undefined;
+		void readDictationKey().then(setPresent);
+	});
+	return present;
+}
+
+function DictationControls({ dictation, disabled = false }: { dictation: Dictation; disabled?: boolean }) {
 	const { phase, error, levelRef, toggle, active, clearError, blocked } = dictation;
 	const { open: openSettings } = useSettingsDialog();
 	/** The keyless click (zero-keys wave, owner dictation trio): the errored
