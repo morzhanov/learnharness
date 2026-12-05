@@ -64,7 +64,9 @@ export function capturePluginSessionView(source: SessionViewSource): PluginSessi
   if (input.type === "unavailable") return freeze(structuredClone(source)) as unknown as PluginSessionViewContext;
   const { surfaceTarget, ...data } = input;
   const copy = freeze(structuredClone({ ...rest, input: data }));
-  return Object.freeze({ ...copy, input: Object.freeze({ ...copy.input, surfaceTarget }) }) as PluginSessionViewContext;
+  // Through unknown, as above: comparing the copy with the Immutable<…>
+  // message types is deep enough to exceed the type checker's limit (TS2589).
+  return Object.freeze({ ...copy, input: Object.freeze({ ...copy.input, surfaceTarget }) }) as unknown as PluginSessionViewContext;
 }
 /** Lazy for render-time disabled predicates; the chrome forces a fresh capture on click. */
 export function createPluginSessionActionContext(base: Omit<Extract<PluginActionContext, { surface: "session"; placement: "top-bar" }>, "view">,
