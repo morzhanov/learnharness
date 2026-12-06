@@ -692,9 +692,11 @@ id: string;
 
 Public SDK type, exported as `PluginPictureButtonProps`. Import with `import type`; the SDK has no runtime exports.
 
-The host's picture button (Noema fork): one click keeps the
+The host's picture buttons (Noema fork): one click keeps the
 picture, in the Pictures folder of the computer the engine runs on, through
-a phone's or tablet's share sheet, or as a download elsewhere.
+a phone's or tablet's share sheet, or as a download elsewhere. Beside it,
+when the engine has a device to send to, a second button sends the same
+picture to that device over Tailscale.
 
 ```ts
 export interface PluginPictureButtonProps {
@@ -732,7 +734,7 @@ picture: () => Blob | Promise<Blob>;
 
 ### PluginPictureButtonProps label
 
-The accessible name and tooltip. Default "Save as PNG to Pictures".
+The save button's accessible name and tooltip. Default "Save as PNG to Pictures".
 
 ```ts
 label?: string;
@@ -1298,9 +1300,10 @@ mountBadge(container: HTMLElement, props: PluginBadgeProps, options: PluginWidge
 
 ### PluginUi mountPictureButton
 
-Mount the host's picture button (the icon beside a figure's other controls)
-and return its handle. A click calls `picture` and keeps what it returns;
-the button shows where it went. A failure is shown beside it.
+Mount the host's picture buttons (the icons beside a figure's other controls)
+and return their handle: save, and send to a device when the engine has one.
+A click calls `picture` and keeps or sends what it returns; the button shows
+where it went. A failure is shown beside it.
 
 ```ts
 mountPictureButton(container: HTMLElement, props: PluginPictureButtonProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginPictureButtonProps>;

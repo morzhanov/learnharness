@@ -3,7 +3,7 @@
 import { DownloadIcon, MaximizeIcon } from "lucide-react";
 import { useSessionMermaid } from "@/components/session-overlay";
 import { downloadFile } from "@/components/artifacts/download";
-import { SavePictureButton } from "@/components/artifacts/save-picture";
+import { SavePictureButton, SendPictureButton } from "@/components/artifacts/save-picture";
 import { ToolCallCard } from "@/components/artifacts/tool-call-card";
 import type { ArtifactPartProps, ImageSnapshot, ShowImageDetails } from "@/src/core";
 import { useImageSnapshot } from "./use-image-snapshot";
@@ -104,6 +104,11 @@ export function ImagePresentation({ image }: { image: ImageSnapshot & Pick<ShowI
 						what={imageDownloadName(image).replace(/\.[^.]*$/, "")}
 						label="Save image to Pictures"
 						testId="image-save-png"
+						picture={() => new Blob([bytes()], { type: image.mimeType })}
+					/>
+					<SendPictureButton
+						what={imageDownloadName(image).replace(/\.[^.]*$/, "")}
+						testId="image-send"
 						picture={() => new Blob([bytes()], { type: image.mimeType })}
 					/>
 					<button

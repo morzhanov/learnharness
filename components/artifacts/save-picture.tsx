@@ -11,10 +11,14 @@
  * - on any other device, as a download.
  *
  * The SVG and HTML download buttons stay as they were.
+ *
+ * Beside it, when a device is set for it, the send button (a tablet icon)
+ * sends the same picture to the owner's iPad over Tailscale instead
+ * (app/api/pictures/send). It shows on every device but that iPad.
  */
 
 import { useEffect, useRef, useState } from "react";
-import { CheckIcon, ImageDownIcon, TriangleAlertIcon } from "lucide-react";
+import { CheckIcon, ImageDownIcon, TabletIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react";
 import { downloadFile, slugFilename } from "@/components/artifacts/download";
 import { cn } from "@/lib/utils";
 
@@ -115,31 +119,78 @@ export async function savePicture(picture: Blob, what: string): Promise<PictureO
 	throw new Error(body?.error ?? `The picture could not be saved (${response.status}).`);
 }
 
+/** The device the send button sends to (src/server/pictures.ts SendTarget). */
+export interface SendTarget { name: string; label: string }
+
+/** Send the picture to the device over Tailscale; resolves to the file name. */
+export async function sendPicture(picture: Blob, what: string): Promise<{ name: string; to: string; device: string }> {
+	const type = picture.type === "image/jpeg" ? "image/jpeg" : "image/png";
+	const response = await fetch(`/api/pictures/send?name=${encodeURIComponent(what)}`, { method: "POST", headers: { "Content-Type": type }, body: picture });
+	const body = (await response.json().catch(() => null)) as { name?: string; to?: string; device?: string; error?: string } | null;
+	if (response.ok && typeof body?.name === "string") return { name: body.name, to: body.to ?? "device", device: body.device ?? "" };
+	throw new Error(body?.error ?? `The picture could not be sent (${response.status}).`);
+}
+
+// Asked once per page: the engine's setting does not change under it.
+let sendTargetRequest: Promise<SendTarget | null> | undefined;
+function loadSendTarget(): Promise<SendTarget | null> {
+	sendTargetRequest ??= Promise.resolve()
+		.then(() => fetch("/api/pictures/send", { cache: "no-store" }))
+		.then((response) => (response.ok ? response.json() : null))
+		.then((body: { target?: SendTarget | null } | null) => {
+			const target = body?.target;
+			return target && typeof target.name === "string" && typeof target.label === "string" ? target : null;
+		})
+		.catch(() => null);
+	return sendTargetRequest;
+}
+
+/** The device to send to, once known; null when there is none (or this is it). */
+export function useSendTarget(): SendTarget | null {
+	const [target, setTarget] = useState<SendTarget | null>(null);
+	useEffect(() => {
+		let live = true;
+		void loadSendTarget().then((found) => { if (live) setTarget(found); });
+		return () => { live = false; };
+	}, []);
+	return target;
+}
+
 type ButtonState = { phase: "idle" | "busy" } | { phase: "done" | "failed"; note: string; detail: string };
 
 /** How long the saved / failed note stays beside the button. */
 const NOTE_MS = 4000;
 
-/**
- * The picture button: an image-with-arrow icon in the row of icon buttons.
- * `picture` makes the picture when clicked; `what` names the file. After a
- * save a short note says where it went, the full path in its tooltip.
- */
-export function SavePictureButton({
-	what,
-	picture,
-	label = "Save as PNG to Pictures",
-	inverted = false,
-	testId,
-	className,
-}: {
+interface PictureButtonProps {
+	/** What the picture shows; it names the file. */
 	what: string;
+	/** Makes the picture when clicked. */
 	picture: () => Blob | Promise<Blob>;
 	label?: string;
 	/** Invert what `picture` returns, as the invert switch shows it. */
 	inverted?: boolean;
 	testId?: string;
 	className?: string;
+}
+
+/** One icon button that makes the picture and does `act` with it, then says
+ *  what happened in a short note beside it (the detail in its tooltip). */
+function PictureActionButton({
+	what,
+	picture,
+	label,
+	inverted = false,
+	testId,
+	className,
+	icon: Idle,
+	act,
+	failedNote,
+}: Omit<PictureButtonProps, "label"> & {
+	label: string;
+	icon: LucideIcon;
+	/** Keep the picture; null when the person cancelled. */
+	act: (picture: Blob) => Promise<{ note: string; detail: string } | null>;
+	failedNote: string;
 }) {
 	const [state, setState] = useState<ButtonState>({ phase: "idle" });
 	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -149,23 +200,19 @@ export function SavePictureButton({
 		setState(next);
 		if (next.phase === "done" || next.phase === "failed") timer.current = setTimeout(() => setState({ phase: "idle" }), NOTE_MS);
 	};
-	const save = async () => {
+	const run = async () => {
 		if (state.phase === "busy") return;
 		show({ phase: "busy" });
 		try {
 			const made = await picture();
-			const outcome = await savePicture(inverted ? await invertedPicture(made) : made, what);
-			if (outcome.kind === "cancelled") show({ phase: "idle" });
-			else if (outcome.kind === "saved") show({ phase: "done", note: "Saved to Pictures", detail: `Saved to ${outcome.path}` });
-			else if (outcome.kind === "downloaded") show({ phase: "done", note: "Downloaded", detail: `Downloaded ${outcome.name}` });
-			else show({ phase: "done", note: "Shared", detail: "Shared" });
+			const outcome = await act(inverted ? await invertedPicture(made) : made);
+			show(outcome ? { phase: "done", ...outcome } : { phase: "idle" });
 		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			show({ phase: "failed", note: "Not saved", detail: message });
+			show({ phase: "failed", note: failedNote, detail: error instanceof Error ? error.message : String(error) });
 		}
 	};
 	const settled = state.phase === "done" || state.phase === "failed" ? state : undefined;
-	const Icon = state.phase === "done" ? CheckIcon : state.phase === "failed" ? TriangleAlertIcon : ImageDownIcon;
+	const Icon = state.phase === "done" ? CheckIcon : state.phase === "failed" ? TriangleAlertIcon : Idle;
 	return (
 		<span className={cn("inline-flex items-center gap-1", className)}>
 			<span role="status" className={cn("text-xs", settled?.phase === "failed" ? "text-error" : "text-muted-foreground", !settled && "sr-only")} title={settled?.detail}>
@@ -175,7 +222,7 @@ export function SavePictureButton({
 				type="button"
 				aria-label={label}
 				title={settled?.detail ?? label}
-				onClick={() => void save()}
+				onClick={() => void run()}
 				disabled={state.phase === "busy"}
 				aria-busy={state.phase === "busy"}
 				data-testid={testId}
@@ -184,5 +231,49 @@ export function SavePictureButton({
 				<Icon className={cn("size-3.5", state.phase === "busy" && "animate-pulse")} />
 			</button>
 		</span>
+	);
+}
+
+/**
+ * The picture button: an image-with-arrow icon in the row of icon buttons.
+ * `picture` makes the picture when clicked; `what` names the file. After a
+ * save a short note says where it went, the full path in its tooltip.
+ */
+export function SavePictureButton({ label = "Save as PNG to Pictures", ...props }: PictureButtonProps) {
+	return (
+		<PictureActionButton
+			{...props}
+			label={label}
+			icon={ImageDownIcon}
+			failedNote="Not saved"
+			act={async (made) => {
+				const outcome = await savePicture(made, props.what);
+				if (outcome.kind === "cancelled") return null;
+				if (outcome.kind === "saved") return { note: "Saved to Pictures", detail: `Saved to ${outcome.path}` };
+				if (outcome.kind === "downloaded") return { note: "Downloaded", detail: `Downloaded ${outcome.name}` };
+				return { note: "Shared", detail: "Shared" };
+			}}
+		/>
+	);
+}
+
+/**
+ * The send button (a tablet icon): the same picture, sent to the owner's iPad
+ * over Tailscale. Nothing at all when no device is set, or on that device.
+ */
+export function SendPictureButton({ label, ...props }: PictureButtonProps) {
+	const target = useSendTarget();
+	if (!target) return null;
+	return (
+		<PictureActionButton
+			{...props}
+			label={label ?? `Send to ${target.label}`}
+			icon={TabletIcon}
+			failedNote="Not sent"
+			act={async (made) => {
+				const sent = await sendPicture(made, props.what);
+				return { note: `Sent to ${sent.to}`, detail: `Sent ${sent.name} to ${sent.device || sent.to}: tap Tailscale's notification there` };
+			}}
+		/>
 	);
 }

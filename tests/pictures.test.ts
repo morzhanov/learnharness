@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, it } from "node:test";
-import { displayPath, isLocalClient, isPictureBytes, pictureFileName, picturesDir, savePicture } from "../src/server/pictures.ts";
+import { clientAddress, deviceAddresses, deviceLabel, displayPath, isLocalClient, isPictureBytes, pictureFileName, picturesDir, savePicture, sendFailure, sendPicture, sendTarget, type RunCommand } from "../src/server/pictures.ts";
 import { invertPixels } from "../components/artifacts/save-picture.tsx";
 import { DEMO_BRIDGE_SCRIPT, readDemoSnapshot } from "../components/artifacts/demo-card.tsx";
 
@@ -149,5 +149,68 @@ describe("drawing pictures as shown", () => {
 		assert.deepEqual(readDemoSnapshot({ type: "demo-snapshot", id: "a", png: "data:text/html;base64,AAAA" }), { id: "a", error: "no picture came back" });
 		assert.equal(readDemoSnapshot({ type: "demo-resize", height: 10 }), null);
 		assert.equal(readDemoSnapshot({ type: "demo-snapshot" }), null);
+	});
+});
+
+describe("send to iPad", () => {
+	const ipad = { name: "ipad-pro-11-gen-3", label: "iPad" };
+
+	it("sends to the device LH_TAILDROP_TARGET names, called what it is", () => {
+		assert.deepEqual(sendTarget({ LH_TAILDROP_TARGET: "ipad-pro-11-gen-3" }), ipad);
+		assert.deepEqual(sendTarget({ LH_TAILDROP_TARGET: "iphone-14-pro" }), { name: "iphone-14-pro", label: "iPhone" });
+		assert.deepEqual(sendTarget({ LH_TAILDROP_TARGET: "tab", LH_TAILDROP_LABEL: "Tablet" }), { name: "tab", label: "Tablet" });
+		assert.equal(deviceLabel("pixel-9a"), "pixel-9a");
+		assert.equal(sendTarget({}), null, "no device, no send button");
+		assert.equal(sendTarget({ LH_TAILDROP_TARGET: "--help" }), null, "only a device name: it becomes a command argument");
+		assert.equal(sendTarget({ LH_TAILDROP_TARGET: "a b" }), null);
+	});
+
+	it("hands Taildrop a file named like a saved picture, and keeps nothing here", async () => {
+		const calls: Array<{ command: string; args: string[]; bytes: Uint8Array }> = [];
+		const run: RunCommand = async (command, args) => {
+			calls.push({ command, args, bytes: new Uint8Array(fs.readFileSync(args[2]!)) });
+			return { stdout: "", stderr: "" };
+		};
+		const name = await sendPicture(PNG, "image/png", "The hinge", ipad, { run, now: new Date(2026, 11, 6, 17, 30, 2) });
+		assert.equal(name, "noema-the-hinge-2026-12-06_17-30-02.png");
+		assert.equal(calls.length, 1);
+		assert.equal(calls[0]!.command, "tailscale");
+		assert.deepEqual([calls[0]!.args[0], calls[0]!.args[1], path.basename(calls[0]!.args[2]!), calls[0]!.args[3]], ["file", "cp", name, "ipad-pro-11-gen-3:"]);
+		assert.deepEqual(calls[0]!.bytes, PNG);
+		assert.equal(fs.existsSync(path.dirname(calls[0]!.args[2]!)), false, "the copy handed over is gone");
+	});
+
+	it("says in words why a send failed", async () => {
+		const failing: RunCommand = async () => { throw Object.assign(new Error("exit status 1"), { stderr: "target ipad-pro-11-gen-3 is offline" }); };
+		await assert.rejects(sendPicture(PNG, "image/png", "figure", ipad, { run: failing }), /The iPad is not reachable on Tailscale right now\./);
+		assert.equal(sendFailure({ killed: true }, ipad), "The iPad did not take the picture in time. Is it awake and on Tailscale?");
+		assert.equal(sendFailure({ code: "ENOENT" }, ipad), "Tailscale is not installed on this computer.");
+		assert.match(sendFailure({ stderr: "access denied" }, ipad), /^Sending to the iPad failed: access denied/);
+	});
+
+	it("knows the device's own addresses, so the iPad itself gets no send button", async () => {
+		const run: RunCommand = async (_command, args) => ({ stdout: args[1] === "ipad-pro-11-gen-3" ? "100.93.250.0\nfd7a:115c:a1e0::1\n" : "", stderr: "" });
+		assert.deepEqual(await deviceAddresses("ipad-pro-11-gen-3", run), ["100.93.250.0", "fd7a:115c:a1e0::1"]);
+		assert.deepEqual(await deviceAddresses("x", async () => { throw new Error("no such peer"); }), []);
+		assert.equal(clientAddress("100.93.250.0"), "100.93.250.0");
+		assert.equal(clientAddress("1.2.3.4, 100.93.250.0"), "100.93.250.0");
+		assert.equal(clientAddress(null), null);
+	});
+
+	it("the send route names the device, and refuses without one", async () => {
+		const { GET, POST } = await import("../app/api/pictures/send/route.ts");
+		const before = process.env.LH_TAILDROP_TARGET;
+		try {
+			delete process.env.LH_TAILDROP_TARGET;
+			assert.deepEqual(await (await GET(new Request("http://127.0.0.1/api/pictures/send"))).json(), { target: null });
+			const refused = await POST(new Request("http://127.0.0.1/api/pictures/send?name=x", { method: "POST", headers: { "Content-Type": "image/png" }, body: PNG }));
+			assert.equal(refused.status, 404);
+			process.env.LH_TAILDROP_TARGET = "ipad-pro-11-gen-3";
+			assert.deepEqual(await (await GET(new Request("http://127.0.0.1/api/pictures/send"))).json(), { target: ipad });
+			const wrong = await POST(new Request("http://127.0.0.1/api/pictures/send?name=x", { method: "POST", headers: { "Content-Type": "image/png" }, body: JPEG }));
+			assert.equal(wrong.status, 400, "the body is checked before anything is sent");
+		} finally {
+			if (before === undefined) delete process.env.LH_TAILDROP_TARGET; else process.env.LH_TAILDROP_TARGET = before;
+		}
 	});
 });

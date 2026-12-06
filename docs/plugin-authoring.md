@@ -363,7 +363,7 @@ plugin owns values and persistence; feed accepted values back through `update`.
 | `mountStandardComposer` | `{composer,model,thinking,dictation}` using independent control props |
 | `mountButton` | `label`, `onClick`; optional `icon`, `iconOnly`, `disabled`, `variant`, `colors`, `size`, `title` |
 | `mountBadge` | `text`, optional `color` |
-| `mountPictureButton` | `what` (names the file), `picture: () => Blob \| Promise<Blob>` (PNG or JPEG); optional `label`, `inverted`. Saves to the engine computer's Pictures folder, a phone's share sheet, or a download (Noema fork) |
+| `mountPictureButton` | `what` (names the file), `picture: () => Blob \| Promise<Blob>` (PNG or JPEG); optional `label`, `inverted`. Saves to the engine computer's Pictures folder, a phone's share sheet, or a download; with `LH_TAILDROP_TARGET` set, a second button sends it to that device over Tailscale (Noema fork) |
 | `mountSettingsRows` | `{rows}` as described below |
 | `mountWorkerResult` | `label`, terminal `status`, `text`; optional `content`, `presentation` |
 | `mountMarkdown` | `text` (complete static Markdown) |

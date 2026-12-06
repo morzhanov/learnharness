@@ -8,7 +8,14 @@
  * Only the computer the engine runs on saves there: the folder is that
  * computer's. A phone or tablet gets its own share sheet or a download instead
  * (components/artifacts/save-picture.tsx), and a request from one is refused.
+ *
+ * Send to iPad (owner, 2026-12-06): the same picture can instead go to one
+ * device over Tailscale's Taildrop (`tailscale file cp`), named the same way.
+ * The device is LH_TAILDROP_TARGET (its tailnet name); without it there is no
+ * send button. On iOS it arrives as a Tailscale notification and lands in
+ * Files, where the owner's Shortcut moves it to Photos.
  */
+import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -91,9 +98,16 @@ export function ownAddresses(): string[] {
  * added. noema.home resolves to this computer's own Tailscale address, so its
  * browser arrives from an address of its own.
  */
+/** The client's address as the nearest proxy saw it (the header's last
+ *  entry), or null without one. */
+export function clientAddress(forwardedFor: string | null): string | null {
+	if (forwardedFor === null || !forwardedFor.trim()) return null;
+	return normalizeAddress(forwardedFor.split(",").at(-1) ?? "");
+}
+
 export function isLocalClient(forwardedFor: string | null, own: readonly string[] = ownAddresses()): boolean {
-	if (forwardedFor === null || !forwardedFor.trim()) return true;
-	const client = normalizeAddress(forwardedFor.split(",").at(-1) ?? "");
+	const client = clientAddress(forwardedFor);
+	if (client === null) return true;
 	if (!client) return false;
 	if (client === "::1" || /^127\.\d+\.\d+\.\d+$/.test(client)) return true;
 	return own.includes(client);
@@ -122,4 +136,91 @@ export async function savePicture(bytes: Uint8Array, type: PictureType, what: st
 		}
 	}
 	throw new Error("Too many pictures with the same name this second.");
+}
+
+/** A request's picture: its PNG or JPEG body, checked, or why it is refused. */
+export async function readPictureBody(req: Request): Promise<{ bytes: Uint8Array; type: PictureType } | { error: string; status: number }> {
+	const type = (req.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+	if (!isPictureType(type)) return { error: "A picture is a PNG or JPEG image.", status: 415 };
+	if (Number(req.headers.get("content-length") ?? 0) > MAX_PICTURE_BYTES) return { error: "The picture is too large.", status: 413 };
+	const bytes = new Uint8Array(await req.arrayBuffer());
+	if (bytes.length > MAX_PICTURE_BYTES) return { error: "The picture is too large.", status: 413 };
+	if (!isPictureBytes(bytes, type)) return { error: "The body is not the image its type says.", status: 400 };
+	return { bytes, type };
+}
+
+// ─── Send to iPad (Taildrop) ────────────────────────────────────────────────
+
+export interface SendTarget {
+	/** The device's tailnet name, as `tailscale file cp --targets` lists it. */
+	name: string;
+	/** What the button calls it: "iPad". */
+	label: string;
+}
+
+/** How long a send may take: Taildrop waits until the device has the file. */
+export const SEND_TIMEOUT_MS = 60_000;
+
+/** "iPad" for ipad-pro-11-gen-3, and so on. Pure. */
+export function deviceLabel(name: string): string {
+	const lower = name.toLowerCase();
+	if (lower.includes("ipad")) return "iPad";
+	if (lower.includes("iphone")) return "iPhone";
+	if (lower.includes("mac")) return "Mac";
+	return name;
+}
+
+/** The device "Send to …" sends to, from LH_TAILDROP_TARGET (and an optional
+ *  LH_TAILDROP_LABEL); null when none is set or the name is not a device name. */
+export function sendTarget(env: Record<string, string | undefined> = process.env): SendTarget | null {
+	const name = env.LH_TAILDROP_TARGET?.trim();
+	// A device name only: it becomes a command argument.
+	if (!name || !/^[A-Za-z0-9][A-Za-z0-9-]{0,62}$/.test(name)) return null;
+	return { name, label: env.LH_TAILDROP_LABEL?.trim() || deviceLabel(name) };
+}
+
+export type RunCommand = (command: string, args: string[], options: { timeout: number }) => Promise<{ stdout: string; stderr: string }>;
+
+const runCommand: RunCommand = (command, args, options) =>
+	new Promise((resolve, reject) => {
+		execFile(command, args, { timeout: options.timeout, maxBuffer: 1 << 20 }, (error, stdout, stderr) => {
+			if (error) reject(Object.assign(error, { stdout, stderr }));
+			else resolve({ stdout, stderr });
+		});
+	});
+
+/** The device's own Tailscale addresses (none when they cannot be had). */
+export async function deviceAddresses(name: string, run: RunCommand = runCommand): Promise<string[]> {
+	try {
+		const { stdout } = await run("tailscale", ["ip", name], { timeout: 5000 });
+		return stdout.split(/\s+/).filter(Boolean).map(normalizeAddress);
+	} catch {
+		return [];
+	}
+}
+
+/** What went wrong with a send, in words for the button's note. Pure. */
+export function sendFailure(error: unknown, target: SendTarget): string {
+	const e = (error ?? {}) as { code?: unknown; killed?: boolean; stderr?: string; message?: string };
+	if (e.code === "ENOENT") return "Tailscale is not installed on this computer.";
+	if (e.killed) return `The ${target.label} did not take the picture in time. Is it awake and on Tailscale?`;
+	const detail = (e.stderr?.trim() || e.message || "unknown error").trim();
+	if (/offline|not online|unreachable|no route|timed? ?out|connection refused/i.test(detail)) return `The ${target.label} is not reachable on Tailscale right now.`;
+	return `Sending to the ${target.label} failed: ${detail.slice(0, 300)}`;
+}
+
+/** Send the picture to the device with Taildrop, under the same name a save
+ *  would give it. Resolves to that name; nothing is left behind here. */
+export async function sendPicture(bytes: Uint8Array, type: PictureType, what: string, target: SendTarget, options: { run?: RunCommand; now?: Date } = {}): Promise<string> {
+	const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "noema-send-"));
+	const file = path.join(dir, pictureFileName(what, options.now ?? new Date(), type));
+	try {
+		await fs.promises.writeFile(file, bytes);
+		await (options.run ?? runCommand)("tailscale", ["file", "cp", file, `${target.name}:`], { timeout: SEND_TIMEOUT_MS });
+		return path.basename(file);
+	} catch (error) {
+		throw new Error(sendFailure(error, target));
+	} finally {
+		await fs.promises.rm(dir, { recursive: true, force: true });
+	}
 }

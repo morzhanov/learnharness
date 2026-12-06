@@ -10,7 +10,7 @@ import { PluginKnowledgePicker } from "@/components/plugin-knowledge-picker";
 import { PluginSettingsRows } from "@/components/plugin-settings-rows";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { SavePictureButton } from "@/components/artifacts/save-picture";
+import { SavePictureButton, SendPictureButton } from "@/components/artifacts/save-picture";
 import { PluginWorkerResultSurface } from "@/components/plugin-worker-result";
 import { HostMarkdown } from "@/components/host-markdown";
 import { PluginTree, validatePluginTree } from "@/components/plugin-tree";
@@ -212,7 +212,10 @@ export function createPluginUiStore() {
 					{!props.iconOnly && props.label}
 				</Button>, undefined, false, validateButton),
 				mountBadge: (target, props, options) => mount(target, props, options, props => <StatusBadge {...props} />, undefined, false, validateBadge),
-				mountPictureButton: (target, props, options) => mount(target, props, options, props => <SavePictureButton what={props.what} picture={props.picture} label={props.label} inverted={props.inverted} />, undefined, false, validatePictureButton),
+				mountPictureButton: (target, props, options) => mount(target, props, options, props => <>
+					<SavePictureButton what={props.what} picture={props.picture} label={props.label} inverted={props.inverted} />
+					<SendPictureButton what={props.what} picture={props.picture} inverted={props.inverted} />
+				</>, undefined, false, validatePictureButton),
 				mountSettingsRows: (target, props, options) => mount(target, props, options, (schema, runtime) => <PluginSettingsRows schema={schema} onError={runtime.report} />),
 				mountMarkdown: (target, props, options) => mount(target, props, options, props => <HostMarkdown text={props.text} />),
 				mountTree: (target, tree, options) => mount(target, tree, options, (tree, runtime) => <PluginTree {...tree} signal={runtime.signal} onError={runtime.report}

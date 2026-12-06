@@ -101,15 +101,17 @@ export interface PluginBadgeProps {
 	/** CSS color for text and a 15% background tint. Omit for the native neutral badge. */
 	color?: string;
 }
-/** The host's picture button (Noema fork): one click keeps the
+/** The host's picture buttons (Noema fork): one click keeps the
  * picture, in the Pictures folder of the computer the engine runs on, through
- * a phone's or tablet's share sheet, or as a download elsewhere. */
+ * a phone's or tablet's share sheet, or as a download elsewhere. Beside it,
+ * when the engine has a device to send to, a second button sends the same
+ * picture to that device over Tailscale. */
 export interface PluginPictureButtonProps {
 	/** What the picture shows, e.g. a demo's title; it names the file. */
 	what: string;
 	/** Makes the picture when the button is clicked: a PNG or JPEG. */
 	picture: () => Blob | Promise<Blob>;
-	/** The accessible name and tooltip. Default "Save as PNG to Pictures". */
+	/** The save button's accessible name and tooltip. Default "Save as PNG to Pictures". */
 	label?: string;
 	/** Keep the picture inverted, as an invert switch shows it (CSS
 	 * `invert(1) hue-rotate(180deg)`). The host applies it to what `picture` returns. */
@@ -209,9 +211,10 @@ export interface PluginUi {
 	/** Mount a plain-text status badge, not grading or automatic placement. Returns
 	 * an update/dispose handle; invalid text/color props reject atomically. */
 	mountBadge(container: HTMLElement, props: PluginBadgeProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginBadgeProps>;
-	/** Mount the host's picture button (the icon beside a figure's other controls)
-	 * and return its handle. A click calls `picture` and keeps what it returns;
-	 * the button shows where it went. A failure is shown beside it. */
+	/** Mount the host's picture buttons (the icons beside a figure's other controls)
+	 * and return their handle: save, and send to a device when the engine has one.
+	 * A click calls `picture` and keeps or sends what it returns; the button shows
+	 * where it went. A failure is shown beside it. */
 	mountPictureButton(container: HTMLElement, props: PluginPictureButtonProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginPictureButtonProps>;
 	/** Mount controlled settings fields and return their handle; no automatic reads
 	 * or saves. Validation/range failures stay inline without onChange persistence;

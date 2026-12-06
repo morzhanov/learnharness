@@ -70,4 +70,4 @@ export { agyCliInstallationResponse } from "./agy-cli.ts";
 export * from "./custom-provider.ts";
 export { customProviderGet, customProviderMutation } from "./custom-provider-http.ts";
 // Save as PNG into the Pictures folder (Noema fork).
-export { MAX_PICTURE_BYTES, displayPath, isLocalClient, isPictureBytes, isPictureType, savePicture } from "./pictures.ts";
+export { clientAddress, deviceAddresses, displayPath, isLocalClient, readPictureBody, savePicture, sendPicture, sendTarget } from "./pictures.ts";

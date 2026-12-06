@@ -6,7 +6,7 @@ import { Toggle } from "@/components/settings/controls";
 import { InvertDiscIcon } from "@/components/artifacts/invert-disc";
 import { ChatActionsContext } from "@/components/chat";
 import { downloadFile, slugFilename } from "@/components/artifacts/download";
-import { SavePictureButton } from "@/components/artifacts/save-picture";
+import { SavePictureButton, SendPictureButton } from "@/components/artifacts/save-picture";
 import { DispatchCard } from "@/components/artifacts/dispatch-card";
 import type { ArtifactPartProps, DemoResult } from "@/src/core";
 
@@ -288,6 +288,7 @@ function DemoFrame({
 					/>
 					{/* The demo as it stands, as a PNG (owner, 2026-12-06). */}
 					<SavePictureButton what={title} label="Save demo as PNG to Pictures" testId="demo-save-png" picture={picture} inverted={inverted} />
+					<SendPictureButton what={title} testId="demo-send" picture={picture} inverted={inverted} />
 					<button
 						type="button"
 						aria-label="Download demo as HTML"

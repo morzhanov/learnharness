@@ -8,7 +8,7 @@ import { InvertDiscIcon } from "@/components/artifacts/invert-disc";
 import { Toggle } from "@/components/settings/controls";
 import { useSessionMermaid } from "@/components/session-overlay";
 import { downloadFile } from "@/components/artifacts/download";
-import { SavePictureButton, imagePicture } from "@/components/artifacts/save-picture";
+import { SavePictureButton, SendPictureButton, imagePicture } from "@/components/artifacts/save-picture";
 import { DispatchCard } from "@/components/artifacts/dispatch-card";
 import { SvgImage } from "@/components/artifacts/svg-image";
 import { embedLearnerImage, type ArtifactPartProps, type ShowFigureDetails, type VisualResult } from "@/src/core";
@@ -113,6 +113,11 @@ export function VisualOutputCard({
 	// shows a negative, so it never inverts and shows no switch.
 	const invertible = result.image === undefined;
 	const shownInverted = invertible && inverted;
+	// The picture buttons draw the figure as shown (owner, 2026-12-06).
+	const figurePicture = () => {
+		if (!imageRef.current) throw new Error("The figure is not on screen.");
+		return imagePicture(imageRef.current, { inverted: shownInverted });
+	};
 	if (failed) {
 		return (
 			<div className="rounded-xl border bg-card p-4 text-card-foreground" data-testid="visual-card-failed">
@@ -183,16 +188,10 @@ export function VisualOutputCard({
 							discIcon={<InvertDiscIcon className="size-3" />}
 						/>
 					)}
-					{/* Save as PNG, as shown (owner, 2026-12-06): beside the SVG download. */}
-					<SavePictureButton
-						what="figure"
-						label="Save figure as PNG to Pictures"
-						testId="visual-save-png"
-						picture={() => {
-							if (!imageRef.current) throw new Error("The figure is not on screen.");
-							return imagePicture(imageRef.current, { inverted: shownInverted });
-						}}
-					/>
+					{/* Save as PNG, as shown (owner, 2026-12-06): beside the SVG download,
+					    and the same picture sent to the iPad. */}
+					<SavePictureButton what="figure" label="Save figure as PNG to Pictures" testId="visual-save-png" picture={figurePicture} />
+					<SendPictureButton what="figure" testId="visual-send" picture={figurePicture} />
 					<button
 						type="button"
 						aria-label="Download figure as SVG"
