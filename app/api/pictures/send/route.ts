@@ -7,9 +7,11 @@
  * or { target: null } when none is set, or when the request comes from that
  * device itself (it has nothing to send to itself).
  * POST: the PNG or JPEG itself, ?name= as for saving;
- * { queued: true, to, name, waiting }. Any of the owner's devices may send.
+ * { queued: true, to, name, waiting, notified? }. Any of the owner's devices
+ * may send. With LH_SEND_NOTIFY_URL set the device is also notified, which
+ * runs its Shortcut; `notified` says whether that worked (absent: no URL).
  */
-import { clientAddress, deviceAddresses, queuePicture, readPictureBody, sendTarget } from "@/src/server";
+import { clientAddress, deviceAddresses, notifyDevice, queuePicture, readPictureBody, sendTarget } from "@/src/server";
 
 export async function GET(req: Request): Promise<Response> {
 	const target = sendTarget();
@@ -27,7 +29,9 @@ export async function POST(req: Request): Promise<Response> {
 	const what = new URL(req.url).searchParams.get("name") ?? "";
 	try {
 		const { name, waiting } = await queuePicture(picture.bytes, picture.type, what);
-		return Response.json({ queued: true, to: target.label, name, waiting });
+		const notice = await notifyDevice(waiting);
+		if (notice && !notice.notified) console.warn(`[pictures] ${name} is queued, but the ${target.label} was not notified: ${notice.error}`);
+		return Response.json({ queued: true, to: target.label, name, waiting, ...(notice ? notice : {}) });
 	} catch (error) {
 		return Response.json({ error: `The picture could not be queued: ${(error as Error).message}` }, { status: 500 });
 	}

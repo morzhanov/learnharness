@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { afterEach, describe, it } from "node:test";
-import { clientAddress, deviceAddresses, deviceLabel, displayPath, isLocalClient, isPictureBytes, pictureFileName, picturesDir, queuePicture, savePicture, sendTarget, takePictures, waitingPictures, zipStored, TAKEN_KEEP_MS, type RunCommand } from "../src/server/pictures.ts";
+import { clientAddress, deviceAddresses, deviceLabel, displayPath, isLocalClient, isPictureBytes, notifyDevice, pictureFileName, picturesDir, queuePicture, savePicture, sendTarget, takePictures, waitingPictures, zipStored, TAKEN_KEEP_MS, type RunCommand } from "../src/server/pictures.ts";
 import { invertPixels } from "../components/artifacts/save-picture.tsx";
 import { DEMO_BRIDGE_SCRIPT, readDemoSnapshot } from "../components/artifacts/demo-card.tsx";
 
@@ -188,6 +188,26 @@ describe("send to iPad", () => {
 		assert.deepEqual(fs.readdirSync(path.join(dir, "taken")).sort(), ["noema-photo-2026-12-06_17-30-02.jpg", "noema-the-hinge-2026-12-06_17-30-02.png"], "kept a while in case the iPad lost them");
 		await takePictures(dir, new Date(now.getTime() + TAKEN_KEEP_MS + 60_000));
 		assert.deepEqual(fs.readdirSync(path.join(dir, "taken")), [], "then let go");
+	});
+
+	it("tells the iPad through ntfy when LH_SEND_NOTIFY_URL is set, and never fails the send", async () => {
+		const posts: Array<{ url: string; title: string | null; body: string }> = [];
+		const ok = (async (url: string, init: RequestInit) => {
+			posts.push({ url, title: new Headers(init.headers).get("title"), body: String(init.body) });
+			return new Response("{}", { status: 200 });
+		}) as typeof fetch;
+		assert.equal(await notifyDevice(1, {}, ok), null, "no URL, nobody to tell");
+		assert.deepEqual(await notifyDevice(1, { LH_SEND_NOTIFY_URL: "https://ntfy.sh/topic" }, ok), { notified: true });
+		assert.deepEqual(await notifyDevice(3, { LH_SEND_NOTIFY_URL: "https://ntfy.sh/topic" }, ok), { notified: true });
+		assert.deepEqual(posts, [
+			{ url: "https://ntfy.sh/topic", title: "Noema", body: "A picture is waiting" },
+			{ url: "https://ntfy.sh/topic", title: "Noema", body: "3 pictures are waiting" },
+		], "titled Noema, which the iPad's automation filters on");
+		const refused = (async () => new Response("", { status: 429 })) as unknown as typeof fetch;
+		assert.deepEqual(await notifyDevice(1, { LH_SEND_NOTIFY_URL: "https://ntfy.sh/topic" }, refused), { notified: false, error: "the notification service answered 429" });
+		const offline = (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch;
+		assert.deepEqual(await notifyDevice(1, { LH_SEND_NOTIFY_URL: "https://ntfy.sh/topic" }, offline), { notified: false, error: "fetch failed" });
+		assert.deepEqual(await notifyDevice(1, { LH_SEND_NOTIFY_URL: "ntfy.sh topic" }, ok), { notified: false, error: "LH_SEND_NOTIFY_URL is not a web address" });
 	});
 
 	it("hands the pictures over as a ZIP a Shortcut can open", () => {

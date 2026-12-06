@@ -123,12 +123,21 @@ export async function savePicture(picture: Blob, what: string): Promise<PictureO
 /** The device the send button sends to (src/server/pictures.ts SendTarget). */
 export interface SendTarget { name: string; label: string }
 
-/** Queue the picture for the device; resolves to its file name and how many wait. */
-export async function sendPicture(picture: Blob, what: string): Promise<{ name: string; to: string; waiting: number }> {
+/** Queue the picture for the device; resolves to its file name, how many wait,
+ *  and whether the device was told (undefined: the engine notifies no one). */
+export async function sendPicture(picture: Blob, what: string): Promise<{ name: string; to: string; waiting: number; notified?: boolean; error?: string }> {
 	const type = picture.type === "image/jpeg" ? "image/jpeg" : "image/png";
 	const response = await fetch(`/api/pictures/send?name=${encodeURIComponent(what)}`, { method: "POST", headers: { "Content-Type": type }, body: picture });
-	const body = (await response.json().catch(() => null)) as { name?: string; to?: string; waiting?: number; error?: string } | null;
-	if (response.ok && typeof body?.name === "string") return { name: body.name, to: body.to ?? "device", waiting: typeof body.waiting === "number" ? body.waiting : 1 };
+	const body = (await response.json().catch(() => null)) as { name?: string; to?: string; waiting?: number; notified?: boolean; error?: string } | null;
+	if (response.ok && typeof body?.name === "string") {
+		return {
+			name: body.name,
+			to: body.to ?? "device",
+			waiting: typeof body.waiting === "number" ? body.waiting : 1,
+			...(typeof body.notified === "boolean" ? { notified: body.notified } : {}),
+			...(body.notified === false && typeof body.error === "string" ? { error: body.error } : {}),
+		};
+	}
 	throw new Error(body?.error ?? `The picture could not be sent (${response.status}).`);
 }
 
@@ -274,7 +283,9 @@ export function SendPictureButton({ label, ...props }: PictureButtonProps) {
 			act={async (made) => {
 				const sent = await sendPicture(made, props.what);
 				const others = sent.waiting > 1 ? ` (${sent.waiting} waiting)` : "";
-				return { note: `Ready for ${sent.to}`, detail: `${sent.name} waits for the ${sent.to}${others}: it arrives in Photos when Notability opens or from the Control Center button` };
+				if (sent.notified) return { note: `Sent to ${sent.to}`, detail: `${sent.name} is on its way to the ${sent.to}${others}: its notification fetches it into Photos` };
+				const unnotified = sent.notified === false ? ` The ${sent.to} was not notified (${sent.error ?? "unknown error"}).` : "";
+				return { note: `Ready for ${sent.to}`, detail: `${sent.name} waits for the ${sent.to}${others}: it arrives in Photos when Notability opens or from the Control Center button.${unnotified}` };
 			}}
 		/>
 	);

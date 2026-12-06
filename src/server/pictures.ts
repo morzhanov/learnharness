@@ -17,6 +17,11 @@
  * version used Taildrop, which needed a tap on Tailscale's notification and
  * a second Shortcut on the iPad for every picture.) The device is
  * LH_SEND_DEVICE, its tailnet name; without it there is no send button.
+ *
+ * With LH_SEND_NOTIFY_URL (an ntfy topic URL, kept as a lab secret) each send
+ * also posts a short "Noema" notification there. On the iPad the ntfy app
+ * shows it, and a Shortcuts automation on that notification takes the
+ * pictures at once: no tap at all, even with Notability already open.
  */
 import { execFile } from "node:child_process";
 import fs from "node:fs";
@@ -250,6 +255,33 @@ export async function takePictures(dir: string = outboxDir(), now: Date = new Da
 		if (stat && now.getTime() - stat.mtime.getTime() > TAKEN_KEEP_MS) await fs.promises.rm(file, { force: true });
 	}
 	return pictures;
+}
+
+/** How long the notification may take; the picture is queued either way. */
+export const NOTIFY_TIMEOUT_MS = 5000;
+
+/** Tell the device that pictures wait: an ntfy-style POST to LH_SEND_NOTIFY_URL,
+ *  titled "Noema" (what the iPad's automation filters on), saying how many.
+ *  Null when no URL is set; never throws. */
+export async function notifyDevice(
+	waiting: number,
+	env: Record<string, string | undefined> = process.env,
+	post: typeof fetch = fetch,
+): Promise<{ notified: true } | { notified: false; error: string } | null> {
+	const url = env.LH_SEND_NOTIFY_URL?.trim();
+	if (!url) return null;
+	if (!/^https?:\/\/[^\s]+$/i.test(url)) return { notified: false, error: "LH_SEND_NOTIFY_URL is not a web address" };
+	try {
+		const response = await post(url, {
+			method: "POST",
+			headers: { Title: "Noema", Tags: "framed_picture" },
+			body: waiting === 1 ? "A picture is waiting" : `${waiting} pictures are waiting`,
+			signal: AbortSignal.timeout(NOTIFY_TIMEOUT_MS),
+		});
+		return response.ok ? { notified: true } : { notified: false, error: `the notification service answered ${response.status}` };
+	} catch (error) {
+		return { notified: false, error: (error as Error).name === "TimeoutError" ? "the notification service did not answer in time" : (error as Error).message };
+	}
 }
 
 /** A ZIP of the files, stored as they are (PNG and JPEG are compressed

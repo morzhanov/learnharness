@@ -35,9 +35,22 @@ it("the send button appears for the engine's device and sends the picture there"
 			{ url: "/api/pictures/send?name=figure", method: "POST", type: "image/png" },
 		]);
 		assert.equal(document.querySelector("[role=status]")?.textContent, "Ready for iPad");
-		assert.equal(button.getAttribute("title"), "noema-figure-2026-12-06_17-30-02.png waits for the iPad (2 waiting): it arrives in Photos when Notability opens or from the Control Center button");
+		assert.equal(button.getAttribute("title"), "noema-figure-2026-12-06_17-30-02.png waits for the iPad (2 waiting): it arrives in Photos when Notability opens or from the Control Center button.");
 	} finally {
 		await act(async () => root.unmount());
+		globalThis.fetch = savedFetch;
+	}
+});
+
+it("with the iPad notified, the button says it is on its way", async () => {
+	const { sendPicture } = await import("../components/artifacts/save-picture.tsx");
+	const savedFetch = globalThis.fetch;
+	globalThis.fetch = (async () => Response.json({ queued: true, to: "iPad", name: "noema-figure.png", waiting: 1, notified: true })) as unknown as typeof fetch;
+	try {
+		assert.deepEqual(await sendPicture(new Blob([new Uint8Array([1])], { type: "image/png" }), "figure"), { name: "noema-figure.png", to: "iPad", waiting: 1, notified: true });
+		globalThis.fetch = (async () => Response.json({ queued: true, to: "iPad", name: "noema-figure.png", waiting: 1, notified: false, error: "the notification service answered 429" })) as unknown as typeof fetch;
+		assert.deepEqual(await sendPicture(new Blob([new Uint8Array([1])], { type: "image/png" }), "figure"), { name: "noema-figure.png", to: "iPad", waiting: 1, notified: false, error: "the notification service answered 429" });
+	} finally {
 		globalThis.fetch = savedFetch;
 	}
 });
