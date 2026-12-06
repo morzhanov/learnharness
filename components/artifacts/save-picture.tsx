@@ -13,8 +13,9 @@
  * The SVG and HTML download buttons stay as they were.
  *
  * Beside it, when a device is set for it, the send button (a tablet icon)
- * sends the same picture to the owner's iPad over Tailscale instead
- * (app/api/pictures/send). It shows on every device but that iPad.
+ * sends the same picture to the owner's iPad instead: it waits in Noema's
+ * outbox until the iPad's Shortcut takes it (app/api/pictures/send, …/outbox).
+ * It shows on every device but that iPad.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -122,12 +123,12 @@ export async function savePicture(picture: Blob, what: string): Promise<PictureO
 /** The device the send button sends to (src/server/pictures.ts SendTarget). */
 export interface SendTarget { name: string; label: string }
 
-/** Send the picture to the device over Tailscale; resolves to the file name. */
-export async function sendPicture(picture: Blob, what: string): Promise<{ name: string; to: string; device: string }> {
+/** Queue the picture for the device; resolves to its file name and how many wait. */
+export async function sendPicture(picture: Blob, what: string): Promise<{ name: string; to: string; waiting: number }> {
 	const type = picture.type === "image/jpeg" ? "image/jpeg" : "image/png";
 	const response = await fetch(`/api/pictures/send?name=${encodeURIComponent(what)}`, { method: "POST", headers: { "Content-Type": type }, body: picture });
-	const body = (await response.json().catch(() => null)) as { name?: string; to?: string; device?: string; error?: string } | null;
-	if (response.ok && typeof body?.name === "string") return { name: body.name, to: body.to ?? "device", device: body.device ?? "" };
+	const body = (await response.json().catch(() => null)) as { name?: string; to?: string; waiting?: number; error?: string } | null;
+	if (response.ok && typeof body?.name === "string") return { name: body.name, to: body.to ?? "device", waiting: typeof body.waiting === "number" ? body.waiting : 1 };
 	throw new Error(body?.error ?? `The picture could not be sent (${response.status}).`);
 }
 
@@ -258,8 +259,8 @@ export function SavePictureButton({ label = "Save as PNG to Pictures", ...props 
 }
 
 /**
- * The send button (a tablet icon): the same picture, sent to the owner's iPad
- * over Tailscale. Nothing at all when no device is set, or on that device.
+ * The send button (a tablet icon): the same picture, ready for the owner's
+ * iPad to take. Nothing at all when no device is set, or on that device.
  */
 export function SendPictureButton({ label, ...props }: PictureButtonProps) {
 	const target = useSendTarget();
@@ -272,7 +273,8 @@ export function SendPictureButton({ label, ...props }: PictureButtonProps) {
 			failedNote="Not sent"
 			act={async (made) => {
 				const sent = await sendPicture(made, props.what);
-				return { note: `Sent to ${sent.to}`, detail: `Sent ${sent.name} to ${sent.device || sent.to}: tap Tailscale's notification there` };
+				const others = sent.waiting > 1 ? ` (${sent.waiting} waiting)` : "";
+				return { note: `Ready for ${sent.to}`, detail: `${sent.name} waits for the ${sent.to}${others}: it arrives in Photos when Notability opens or from the Control Center button` };
 			}}
 		/>
 	);

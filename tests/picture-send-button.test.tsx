@@ -1,6 +1,6 @@
 /**
  * The send button (Noema fork, 2026-12-06): shown only when the engine names a
- * device, it sends the picture there and says so.
+ * device, it queues the picture for it and says so.
  */
 import React, { act } from "react";
 (globalThis as Record<string, unknown>).React = React;
@@ -18,7 +18,7 @@ it("the send button appears for the engine's device and sends the picture there"
 	globalThis.fetch = (async (url: string, init?: RequestInit) => {
 		calls.push({ url, method: init?.method ?? "GET", type: init?.headers ? new Headers(init.headers).get("content-type") : null });
 		if (!init?.method) return Response.json({ target: { name: "ipad-pro-11-gen-3", label: "iPad" } });
-		return Response.json({ sent: true, to: "iPad", device: "ipad-pro-11-gen-3", name: "noema-figure-2026-12-06_17-30-02.png" });
+		return Response.json({ queued: true, to: "iPad", name: "noema-figure-2026-12-06_17-30-02.png", waiting: 2 });
 	}) as typeof fetch;
 	const root = createRoot(document.querySelector("#root")!);
 	try {
@@ -34,8 +34,8 @@ it("the send button appears for the engine's device and sends the picture there"
 			{ url: "/api/pictures/send", method: "GET", type: null },
 			{ url: "/api/pictures/send?name=figure", method: "POST", type: "image/png" },
 		]);
-		assert.equal(document.querySelector("[role=status]")?.textContent, "Sent to iPad");
-		assert.equal(button.getAttribute("title"), "Sent noema-figure-2026-12-06_17-30-02.png to ipad-pro-11-gen-3: tap Tailscale's notification there");
+		assert.equal(document.querySelector("[role=status]")?.textContent, "Ready for iPad");
+		assert.equal(button.getAttribute("title"), "noema-figure-2026-12-06_17-30-02.png waits for the iPad (2 waiting): it arrives in Photos when Notability opens or from the Control Center button");
 	} finally {
 		await act(async () => root.unmount());
 		globalThis.fetch = savedFetch;

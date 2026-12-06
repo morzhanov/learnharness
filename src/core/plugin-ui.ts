@@ -105,7 +105,7 @@ export interface PluginBadgeProps {
  * picture, in the Pictures folder of the computer the engine runs on, through
  * a phone's or tablet's share sheet, or as a download elsewhere. Beside it,
  * when the engine has a device to send to, a second button sends the same
- * picture to that device over Tailscale. */
+ * picture there: it waits in the engine until that device takes it. */
 export interface PluginPictureButtonProps {
 	/** What the picture shows, e.g. a demo's title; it names the file. */
 	what: string;

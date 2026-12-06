@@ -696,7 +696,7 @@ The host's picture buttons (Noema fork): one click keeps the
 picture, in the Pictures folder of the computer the engine runs on, through
 a phone's or tablet's share sheet, or as a download elsewhere. Beside it,
 when the engine has a device to send to, a second button sends the same
-picture to that device over Tailscale.
+picture there: it waits in the engine until that device takes it.
 
 ```ts
 export interface PluginPictureButtonProps {

@@ -7,8 +7,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import zlib from "node:zlib";
 import { afterEach, describe, it } from "node:test";
-import { clientAddress, deviceAddresses, deviceLabel, displayPath, isLocalClient, isPictureBytes, pictureFileName, picturesDir, savePicture, sendFailure, sendPicture, sendTarget, type RunCommand } from "../src/server/pictures.ts";
+import { clientAddress, deviceAddresses, deviceLabel, displayPath, isLocalClient, isPictureBytes, pictureFileName, picturesDir, queuePicture, savePicture, sendTarget, takePictures, waitingPictures, zipStored, TAKEN_KEEP_MS, type RunCommand } from "../src/server/pictures.ts";
 import { invertPixels } from "../components/artifacts/save-picture.tsx";
 import { DEMO_BRIDGE_SCRIPT, readDemoSnapshot } from "../components/artifacts/demo-card.tsx";
 
@@ -155,37 +156,14 @@ describe("drawing pictures as shown", () => {
 describe("send to iPad", () => {
 	const ipad = { name: "ipad-pro-11-gen-3", label: "iPad" };
 
-	it("sends to the device LH_TAILDROP_TARGET names, called what it is", () => {
-		assert.deepEqual(sendTarget({ LH_TAILDROP_TARGET: "ipad-pro-11-gen-3" }), ipad);
-		assert.deepEqual(sendTarget({ LH_TAILDROP_TARGET: "iphone-14-pro" }), { name: "iphone-14-pro", label: "iPhone" });
-		assert.deepEqual(sendTarget({ LH_TAILDROP_TARGET: "tab", LH_TAILDROP_LABEL: "Tablet" }), { name: "tab", label: "Tablet" });
+	it("is for the device LH_SEND_DEVICE names, called what it is", () => {
+		assert.deepEqual(sendTarget({ LH_SEND_DEVICE: "ipad-pro-11-gen-3" }), ipad);
+		assert.deepEqual(sendTarget({ LH_SEND_DEVICE: "iphone-14-pro" }), { name: "iphone-14-pro", label: "iPhone" });
+		assert.deepEqual(sendTarget({ LH_SEND_DEVICE: "tab", LH_SEND_LABEL: "Tablet" }), { name: "tab", label: "Tablet" });
 		assert.equal(deviceLabel("pixel-9a"), "pixel-9a");
 		assert.equal(sendTarget({}), null, "no device, no send button");
-		assert.equal(sendTarget({ LH_TAILDROP_TARGET: "--help" }), null, "only a device name: it becomes a command argument");
-		assert.equal(sendTarget({ LH_TAILDROP_TARGET: "a b" }), null);
-	});
-
-	it("hands Taildrop a file named like a saved picture, and keeps nothing here", async () => {
-		const calls: Array<{ command: string; args: string[]; bytes: Uint8Array }> = [];
-		const run: RunCommand = async (command, args) => {
-			calls.push({ command, args, bytes: new Uint8Array(fs.readFileSync(args[2]!)) });
-			return { stdout: "", stderr: "" };
-		};
-		const name = await sendPicture(PNG, "image/png", "The hinge", ipad, { run, now: new Date(2026, 11, 6, 17, 30, 2) });
-		assert.equal(name, "noema-the-hinge-2026-12-06_17-30-02.png");
-		assert.equal(calls.length, 1);
-		assert.equal(calls[0]!.command, "tailscale");
-		assert.deepEqual([calls[0]!.args[0], calls[0]!.args[1], path.basename(calls[0]!.args[2]!), calls[0]!.args[3]], ["file", "cp", name, "ipad-pro-11-gen-3:"]);
-		assert.deepEqual(calls[0]!.bytes, PNG);
-		assert.equal(fs.existsSync(path.dirname(calls[0]!.args[2]!)), false, "the copy handed over is gone");
-	});
-
-	it("says in words why a send failed", async () => {
-		const failing: RunCommand = async () => { throw Object.assign(new Error("exit status 1"), { stderr: "target ipad-pro-11-gen-3 is offline" }); };
-		await assert.rejects(sendPicture(PNG, "image/png", "figure", ipad, { run: failing }), /The iPad is not reachable on Tailscale right now\./);
-		assert.equal(sendFailure({ killed: true }, ipad), "The iPad did not take the picture in time. Is it awake and on Tailscale?");
-		assert.equal(sendFailure({ code: "ENOENT" }, ipad), "Tailscale is not installed on this computer.");
-		assert.match(sendFailure({ stderr: "access denied" }, ipad), /^Sending to the iPad failed: access denied/);
+		assert.equal(sendTarget({ LH_SEND_DEVICE: "--help" }), null, "only a device name: it becomes a command argument");
+		assert.equal(sendTarget({ LH_SEND_DEVICE: "a b" }), null);
 	});
 
 	it("knows the device's own addresses, so the iPad itself gets no send button", async () => {
@@ -197,20 +175,65 @@ describe("send to iPad", () => {
 		assert.equal(clientAddress(null), null);
 	});
 
-	it("the send route names the device, and refuses without one", async () => {
-		const { GET, POST } = await import("../app/api/pictures/send/route.ts");
-		const before = process.env.LH_TAILDROP_TARGET;
+	it("a sent picture waits in the outbox, named like a saved one, until it is taken, once", async () => {
+		const dir = tempDir();
+		const now = new Date(2026, 11, 6, 17, 30, 2);
+		assert.deepEqual(await queuePicture(PNG, "image/png", "The hinge", { dir, now }), { name: "noema-the-hinge-2026-12-06_17-30-02.png", waiting: 1 });
+		assert.deepEqual(await queuePicture(JPEG, "image/jpeg", "photo", { dir, now }), { name: "noema-photo-2026-12-06_17-30-02.jpg", waiting: 2 });
+		assert.deepEqual(await waitingPictures(dir), ["noema-photo-2026-12-06_17-30-02.jpg", "noema-the-hinge-2026-12-06_17-30-02.png"]);
+		const taken = await takePictures(dir, now);
+		assert.deepEqual(taken.map((picture) => [picture.name, [...picture.bytes]]), [["noema-photo-2026-12-06_17-30-02.jpg", [...JPEG]], ["noema-the-hinge-2026-12-06_17-30-02.png", [...PNG]]]);
+		assert.deepEqual(await waitingPictures(dir), [], "taken once");
+		assert.deepEqual(await takePictures(dir, now), []);
+		assert.deepEqual(fs.readdirSync(path.join(dir, "taken")).sort(), ["noema-photo-2026-12-06_17-30-02.jpg", "noema-the-hinge-2026-12-06_17-30-02.png"], "kept a while in case the iPad lost them");
+		await takePictures(dir, new Date(now.getTime() + TAKEN_KEEP_MS + 60_000));
+		assert.deepEqual(fs.readdirSync(path.join(dir, "taken")), [], "then let go");
+	});
+
+	it("hands the pictures over as a ZIP a Shortcut can open", () => {
+		const at = new Date(2026, 11, 6, 17, 30, 2);
+		const zip = zipStored([{ name: "noema-a.png", bytes: PNG, at }, { name: "noema-b.jpg", bytes: JPEG, at }]);
+		const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+		assert.equal(view.getUint32(0, true), 0x04034b50, "a local file header first");
+		const end = zip.length - 22;
+		assert.equal(view.getUint32(end, true), 0x06054b50, "the end record last");
+		assert.equal(view.getUint16(end + 10, true), 2, "two entries");
+		const central = view.getUint32(end + 16, true);
+		assert.equal(view.getUint32(central, true), 0x02014b50);
+		assert.equal(new TextDecoder().decode(zip.slice(30, 30 + "noema-a.png".length)), "noema-a.png");
+		assert.deepEqual([...zip.slice(30 + "noema-a.png".length, 30 + "noema-a.png".length + PNG.length)], [...PNG], "stored as is");
+		assert.equal(view.getUint32(14, true), zlib.crc32(PNG) >>> 0, "with its checksum");
+		assert.equal(zipStored([]).length, 22, "an empty archive is the end record alone");
+	});
+
+	it("the routes: send queues for the named device, the iPad takes a ZIP, then nothing", async () => {
+		const send = await import("../app/api/pictures/send/route.ts");
+		const outbox = await import("../app/api/pictures/outbox/route.ts");
+		const dir = tempDir();
+		const before = { device: process.env.LH_SEND_DEVICE, dir: process.env.LH_PICTURE_OUTBOX_DIR };
 		try {
-			delete process.env.LH_TAILDROP_TARGET;
-			assert.deepEqual(await (await GET(new Request("http://127.0.0.1/api/pictures/send"))).json(), { target: null });
-			const refused = await POST(new Request("http://127.0.0.1/api/pictures/send?name=x", { method: "POST", headers: { "Content-Type": "image/png" }, body: PNG }));
-			assert.equal(refused.status, 404);
-			process.env.LH_TAILDROP_TARGET = "ipad-pro-11-gen-3";
-			assert.deepEqual(await (await GET(new Request("http://127.0.0.1/api/pictures/send"))).json(), { target: ipad });
-			const wrong = await POST(new Request("http://127.0.0.1/api/pictures/send?name=x", { method: "POST", headers: { "Content-Type": "image/png" }, body: JPEG }));
-			assert.equal(wrong.status, 400, "the body is checked before anything is sent");
+			process.env.LH_PICTURE_OUTBOX_DIR = dir;
+			delete process.env.LH_SEND_DEVICE;
+			assert.deepEqual(await (await send.GET(new Request("http://127.0.0.1/api/pictures/send"))).json(), { target: null });
+			assert.equal((await send.POST(new Request("http://127.0.0.1/api/pictures/send?name=x", { method: "POST", headers: { "Content-Type": "image/png" }, body: PNG }))).status, 404);
+			process.env.LH_SEND_DEVICE = "ipad-pro-11-gen-3";
+			assert.deepEqual(await (await send.GET(new Request("http://127.0.0.1/api/pictures/send"))).json(), { target: ipad });
+			assert.equal((await send.POST(new Request("http://127.0.0.1/api/pictures/send?name=x", { method: "POST", headers: { "Content-Type": "image/png" }, body: JPEG }))).status, 400, "the body is checked first");
+			const queued = await send.POST(new Request("http://127.0.0.1/api/pictures/send?name=figure", { method: "POST", headers: { "Content-Type": "image/png" }, body: PNG }));
+			const body = await queued.json() as { queued: boolean; to: string; name: string; waiting: number };
+			assert.equal(body.queued, true);
+			assert.equal(body.to, "iPad");
+			assert.equal(body.waiting, 1);
+			assert.deepEqual(await (await outbox.GET()).json(), { waiting: [body.name] });
+			const zip = await outbox.POST();
+			assert.equal(zip.status, 200);
+			assert.equal(zip.headers.get("content-type"), "application/zip");
+			const bytes = new Uint8Array(await zip.arrayBuffer());
+			assert.equal(new DataView(bytes.buffer).getUint32(0, true), 0x04034b50);
+			assert.equal((await outbox.POST()).status, 204, "nothing left to take");
 		} finally {
-			if (before === undefined) delete process.env.LH_TAILDROP_TARGET; else process.env.LH_TAILDROP_TARGET = before;
+			if (before.device === undefined) delete process.env.LH_SEND_DEVICE; else process.env.LH_SEND_DEVICE = before.device;
+			if (before.dir === undefined) delete process.env.LH_PICTURE_OUTBOX_DIR; else process.env.LH_PICTURE_OUTBOX_DIR = before.dir;
 		}
 	});
 });
