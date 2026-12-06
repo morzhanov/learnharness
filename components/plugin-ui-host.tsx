@@ -2,7 +2,7 @@
 
 import { Component, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { PluginBadgeProps, PluginButtonProps, PluginPictureButtonProps, PluginDialogProps, PluginMenuProps, PluginSurfaceProps, PluginSurfaceTarget, PluginUi, PluginWidgetHandle, PluginWidgetOptions } from "@/src/core";
+import type { PluginBadgeProps, PluginButtonProps, PluginMarkdownProps, PluginPictureButtonProps, PluginDialogProps, PluginMenuProps, PluginSurfaceProps, PluginSurfaceTarget, PluginUi, PluginWidgetHandle, PluginWidgetOptions } from "@/src/core";
 import type { Dictation } from "@/components/dictation";
 import { PluginComposer, PluginDictation, PluginStandardComposer } from "@/components/plugin-composer";
 import { PluginModelPicker, PluginThinkingPicker } from "@/components/plugin-model-picker";
@@ -85,6 +85,10 @@ function validatePictureButton({ what, picture, label, inverted }: PluginPicture
 	if (typeof picture !== "function") throw new TypeError("Picture button `picture` must be a function.");
 	if (label !== undefined && (typeof label !== "string" || !label.trim())) throw new TypeError("Picture button label must be non-empty text.");
 	if (inverted !== undefined && typeof inverted !== "boolean") throw new TypeError("Picture button `inverted` must be a boolean.");
+}
+
+function validateMarkdown({ pictures }: PluginMarkdownProps) {
+	if (pictures !== undefined && typeof pictures !== "boolean") throw new TypeError("Markdown `pictures` must be a boolean.");
 }
 
 function validateSurfaceBackground({ background }: PluginSurfaceProps) {
@@ -217,7 +221,7 @@ export function createPluginUiStore() {
 					<SendPictureButton what={props.what} picture={props.picture} inverted={props.inverted} />
 				</>, undefined, false, validatePictureButton),
 				mountSettingsRows: (target, props, options) => mount(target, props, options, (schema, runtime) => <PluginSettingsRows schema={schema} onError={runtime.report} />),
-				mountMarkdown: (target, props, options) => mount(target, props, options, props => <HostMarkdown text={props.text} />),
+				mountMarkdown: (target, props, options) => mount(target, props, options, props => <HostMarkdown text={props.text} pictures={props.pictures === true} />, undefined, false, validateMarkdown),
 				mountTree: (target, tree, options) => mount(target, tree, options, (tree, runtime) => <PluginTree {...tree} signal={runtime.signal} onError={runtime.report}
 					renderContent={content => <PluginContent content={content} runtime={runtime} />} />, undefined, false, validatePluginTree, ["cells"]),
 				mountWorkerResult: (target, props, options) => mount(target, props, options, (props, runtime) => <PluginWorkerResultSurface label={props.label} status={props.status} text={props.text} presentation={props.presentation}>

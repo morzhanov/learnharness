@@ -366,7 +366,7 @@ plugin owns values and persistence; feed accepted values back through `update`.
 | `mountPictureButton` | `what` (names the file), `picture: () => Blob \| Promise<Blob>` (PNG or JPEG); optional `label`, `inverted`. Saves to the engine computer's Pictures folder, a phone's share sheet, or a download; with `LH_SEND_DEVICE` set, a second button sends it to that device, where it waits until the device takes it (Noema fork) |
 | `mountSettingsRows` | `{rows}` as described below |
 | `mountWorkerResult` | `label`, terminal `status`, `text`; optional `content`, `presentation` |
-| `mountMarkdown` | `text` (complete static Markdown) |
+| `mountMarkdown` | `text` (complete static Markdown); optional `pictures` (the picture buttons on diagrams and tables, Noema fork) |
 | `mountTree` | Accessible `label`, controlled `rows`; optional `header`, trailing `columns` |
 | `openMenu` | `items: [{key,label,onSelect,disabled?}]`; optional `label`, `preferredSide`, `onClose` |
 | `openDialog` | Accessible `title`, `content`, optional `onClose` |
@@ -422,9 +422,11 @@ persistence, click behavior or live announcement is implied.
 **Markdown.** `mountMarkdown` uses the actual shared host pipeline for math, highlighted
 code, tables, callouts, Mermaid, images and typography, with built-ins only: registered
 plugin fence renderers do not run. It omits auxiliary copy/download/retry/expand/zoom/
-disclosure controls. Links retain native new-tab behavior with `noopener noreferrer`;
-invalid Mermaid shows its error/source directly. Do not fabricate a worker result just
-to obtain Markdown styling or import a private renderer.
+disclosure controls; `pictures: true` keeps only the picture buttons in the corner of
+diagrams and tables (save as PNG, send to a device; Noema fork). Links retain native
+new-tab behavior with `noopener noreferrer`; invalid Mermaid shows its error/source
+directly. Do not fabricate a worker result just to obtain Markdown styling or import a
+private renderer.
 
 **Trees.** `mountTree` is controlled presentation, not a file/deck controller. Own the
 hierarchy, selection, actions, storage and scroll container. Use globally unique row

@@ -2,8 +2,10 @@
 
 /**
  * Save as PNG (Noema fork, 2026-12-06): the picture button beside a figure's,
- * demo's or image's other controls. It saves the picture AS SHOWN, inverted
- * when the invert switch is on, in one click and without a dialog:
+ * demo's or image's other controls, and in the corner of a chat diagram or
+ * table (md-blocks.tsx; element-picture.ts draws those). It saves the picture
+ * AS SHOWN, inverted when the invert switch is on, in one click and without a
+ * dialog:
  *
  * - on the computer the engine runs on, into its Pictures folder
  *   (app/api/pictures, src/server/pictures.ts);
@@ -26,7 +28,7 @@ import { cn } from "@/lib/utils";
 /** Pictures are drawn at twice their size on screen, sharp on a tablet. */
 export const PICTURE_SCALE = 2;
 /** The longest side a picture is drawn at, whatever it is shown at. */
-const MAX_SIDE = 8192;
+export const MAX_PICTURE_SIDE = 8192;
 
 export type PictureOutcome =
 	| { kind: "saved"; path: string }
@@ -47,7 +49,8 @@ export function invertPixels(data: Uint8ClampedArray): void {
 	}
 }
 
-function canvasBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+/** The canvas as a PNG. */
+export function canvasBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 	return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("The picture could not be drawn."))), "image/png"));
 }
 
@@ -76,7 +79,7 @@ export async function imagePicture(image: HTMLImageElement, { inverted = false }
 	const box = image.getBoundingClientRect();
 	const width = box.width || image.naturalWidth, height = box.height || image.naturalHeight;
 	if (!width || !height) throw new Error("The picture is not on screen.");
-	const scale = Math.min(Math.max(PICTURE_SCALE, image.naturalWidth / width), MAX_SIDE / Math.max(width, height));
+	const scale = Math.min(Math.max(PICTURE_SCALE, image.naturalWidth / width), MAX_PICTURE_SIDE / Math.max(width, height));
 	return drawPicture(image, width * scale, height * scale, inverted);
 }
 
@@ -181,6 +184,10 @@ interface PictureButtonProps {
 	inverted?: boolean;
 	testId?: string;
 	className?: string;
+	/** In a Markdown block's corner beside Copy (md-blocks.tsx): the corner's
+	 *  small icon, shown on hover (and while busy or saying what happened), its
+	 *  note on the page's background so it reads over the block. */
+	corner?: boolean;
 }
 
 /** One icon button that makes the picture and does `act` with it, then says
@@ -192,6 +199,7 @@ function PictureActionButton({
 	inverted = false,
 	testId,
 	className,
+	corner = false,
 	icon: Idle,
 	act,
 	failedNote,
@@ -225,7 +233,7 @@ function PictureActionButton({
 	const Icon = state.phase === "done" ? CheckIcon : state.phase === "failed" ? TriangleAlertIcon : Idle;
 	return (
 		<span className={cn("inline-flex items-center gap-1", className)}>
-			<span role="status" className={cn("text-xs", settled?.phase === "failed" ? "text-error" : "text-muted-foreground", !settled && "sr-only")} title={settled?.detail}>
+			<span role="status" className={cn("text-xs", settled?.phase === "failed" ? "text-error" : "text-muted-foreground", !settled && "sr-only", corner && settled && "rounded bg-background/90 px-1.5 py-0.5")} title={settled?.detail}>
 				{settled?.note ?? ""}
 			</span>
 			<button
@@ -236,7 +244,10 @@ function PictureActionButton({
 				disabled={state.phase === "busy"}
 				aria-busy={state.phase === "busy"}
 				data-testid={testId}
-				className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-60"
+				className={corner
+					? cn("flex size-6 items-center justify-center rounded-md text-muted-foreground/70 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 disabled:opacity-60",
+						state.phase === "idle" && "opacity-0 pointer-coarse:opacity-60 group-hover/md:opacity-100")
+					: "rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-60"}
 			>
 				<Icon className={cn("size-3.5", state.phase === "busy" && "animate-pulse")} />
 			</button>

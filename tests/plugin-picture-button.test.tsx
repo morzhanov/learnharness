@@ -63,3 +63,13 @@ it("mountPictureButton rejects props it cannot use", () => withUi(async ({ targe
 	];
 	for (const props of bad) assert.throws(() => ui.mountPictureButton(target, props as PluginPictureButtonProps, { signal: widget.signal }), TypeError);
 }));
+
+it("mountMarkdown shows the picture buttons on diagrams and tables only with `pictures: true`, and checks it", () => withUi(async ({ target, widget, ui }) => {
+	const text = "| A | B |\n| --- | --- |\n| 1 | 2 |";
+	let handle: ReturnType<typeof ui.mountMarkdown> | undefined;
+	await act(async () => { handle = ui.mountMarkdown(target, { text }, { signal: widget.signal }); });
+	assert.equal(target.querySelector("button"), null, "display-only by default");
+	await act(async () => { handle!.update({ text, pictures: true }); });
+	assert.deepEqual([...target.querySelectorAll("button")].map((button) => button.getAttribute("aria-label")), ["Save table as PNG to Pictures"]);
+	assert.throws(() => ui.mountMarkdown(target, { text, pictures: "yes" } as unknown as { text: string }, { signal: widget.signal }), TypeError);
+}));

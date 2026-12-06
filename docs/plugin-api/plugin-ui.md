@@ -515,17 +515,29 @@ Built-in host Markdown rendering without auxiliary controls or plugin code-block
 ```ts
 export interface PluginMarkdownProps {
     text: string;
+    pictures?: boolean;
 }
 ```
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
 - [text](#pluginmarkdownprops-text)
+- [pictures](#pluginmarkdownprops-pictures)
 
 ### PluginMarkdownProps text
 
 ```ts
 text: string;
+```
+
+### PluginMarkdownProps pictures
+
+Show the picture buttons in the corner of diagrams and tables, as chat
+does: save the block as a PNG, and send it to a device when the engine has
+one. Default false.
+
+```ts
+pictures?: boolean;
 ```
 
 ## PluginMenuItem
@@ -1338,8 +1350,9 @@ mountSettingsRows(container: HTMLElement, props: PluginSettingsSchema, options: 
 ### PluginUi mountMarkdown
 
 Mount complete Markdown through built-in host rendering, including math/code,
-without auxiliary controls or registered plugin fence renderers. Returns a
-text-update/dispose handle; no model, storage or worker work is started.
+without auxiliary controls (except the picture buttons `pictures` asks for)
+or registered plugin fence renderers. Returns a text-update/dispose handle;
+no model, storage or worker work is started.
 
 ```ts
 mountMarkdown(container: HTMLElement, props: PluginMarkdownProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginMarkdownProps>;

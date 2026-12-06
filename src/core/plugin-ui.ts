@@ -120,7 +120,13 @@ export interface PluginPictureButtonProps {
 /** Content stays plugin-owned; mount may return cleanup, including asynchronously. */
 export type PluginUiContent = HTMLElement | ((container: HTMLElement, signal: AbortSignal) => void | (() => void) | Promise<void | (() => void)>);
 /** Built-in host Markdown rendering without auxiliary controls or plugin code-block widgets. */
-export interface PluginMarkdownProps { text: string }
+export interface PluginMarkdownProps {
+	text: string;
+	/** Show the picture buttons in the corner of diagrams and tables, as chat
+	 * does: save the block as a PNG, and send it to a device when the engine has
+	 * one. Default false. */
+	pictures?: boolean;
+}
 export interface PluginWorkerResultProps {
 	label: string;
 	status: "succeeded" | "failed" | "cancelled" | "interrupted";
@@ -221,8 +227,9 @@ export interface PluginUi {
 	 * pending async saves disable their row and failures are shown. */
 	mountSettingsRows(container: HTMLElement, props: PluginSettingsSchema, options: PluginWidgetOptions): PluginWidgetHandle<PluginSettingsSchema>;
 	/** Mount complete Markdown through built-in host rendering, including math/code,
-	 * without auxiliary controls or registered plugin fence renderers. Returns a
-	 * text-update/dispose handle; no model, storage or worker work is started. */
+	 * without auxiliary controls (except the picture buttons `pictures` asks for)
+	 * or registered plugin fence renderers. Returns a text-update/dispose handle;
+	 * no model, storage or worker work is started. */
 	mountMarkdown(container: HTMLElement, props: PluginMarkdownProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginMarkdownProps>;
 	/** Mount a controlled accessible hierarchy, not a file/deck controller. Returns
 	 * a handle; invalid trees throw on mount/update. Collapse/removal/replacement

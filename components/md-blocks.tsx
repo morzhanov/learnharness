@@ -25,6 +25,11 @@
  * reading surface clean — the whole point of the melt. Text selection stays
  * free: the icon lives in dead corner space. Mermaid additionally gets an
  * EXPAND icon (opens the session overlay) when a chat page is mounted.
+ *
+ * Diagrams and tables also get the PICTURE buttons before Copy (Noema fork,
+ * 2026-12-06): save the block as shown, as a PNG to Pictures, or send it to
+ * the owner's iPad. Display-only Markdown shows them only when asked for
+ * (MarkdownPicturesContext).
  */
 
 import { cloneElement, createContext, isValidElement, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
@@ -43,10 +48,43 @@ import { blurAfterPointerClick } from "@/components/focus-hygiene";
 import { chartSize, useChartFont, useSessionMermaid } from "@/components/session-overlay";
 import { Hint } from "@/components/ui/hint";
 import { BUILTIN_MERMAID_LANGUAGE, PluginCodeBlock } from "@/components/plugin-renderers";
+import { SavePictureButton, SendPictureButton } from "@/components/artifacts/save-picture";
+import { elementPicture } from "@/components/artifacts/element-picture";
 
 /** Local rendering profile for host-mounted, display-only Markdown. Ordinary
  * transcript rendering (including SSR/static Streamdown) stays interactive. */
 export const MarkdownDisplayOnlyContext = createContext(false);
+
+/** Display-only Markdown that still shows the picture buttons on diagrams and
+ *  tables (a plugin's `mountMarkdown` with `pictures: true`). Ordinary
+ *  transcripts always show them. */
+export const MarkdownPicturesContext = createContext(false);
+
+/** Whether this block shows its picture buttons. */
+function usePictures(): boolean {
+	const displayOnly = useContext(MarkdownDisplayOnlyContext);
+	const pictures = useContext(MarkdownPicturesContext);
+	return !displayOnly || pictures;
+}
+
+// ─── Save / send a block as a PNG (Noema fork, 2026-12-06) ───────────────────
+
+/** The picture buttons in a diagram's or table's corner, before Copy: save
+ *  the block as shown, as a PNG to Pictures, or send it to the owner's iPad
+ *  (components/artifacts/save-picture.tsx, element-picture.ts). */
+function PictureCorner({ what, block }: { what: "diagram" | "table"; block: () => Element | null | undefined }) {
+	const picture = () => {
+		const element = block();
+		if (!element) throw new Error("The picture is not on screen.");
+		return elementPicture(element);
+	};
+	return (
+		<>
+			<SavePictureButton corner what={what} label={`Save ${what} as PNG to Pictures`} testId={`md-${what}-save-png`} picture={picture} />
+			<SendPictureButton corner what={what} testId={`md-${what}-send`} picture={picture} />
+		</>
+	);
+}
 
 // ─── The one affordance: the hover-reveal corner copy ────────────────────────
 
@@ -144,6 +182,7 @@ export function codeSource(children: ReactNode): string {
  *  fence is still streaming, a quiet skeleton avoids doomed parses. */
 function MermaidInline({ chart }: { chart: string }) {
 	const displayOnly = useContext(MarkdownDisplayOnlyContext);
+	const pictures = usePictures();
 	const chartId = useId();
 	const holderRef = useRef<HTMLDivElement>(null);
 	const [attempt, setAttempt] = useState(0);
@@ -185,9 +224,10 @@ function MermaidInline({ chart }: { chart: string }) {
 				style={capEm === null ? undefined : { maxWidth: `${capEm}em` }}
 				dangerouslySetInnerHTML={{ __html: svg ?? "" }}
 			/>
-			{!displayOnly && <div className="absolute top-0 right-0 flex items-start gap-0.5">
-				<CopyCorner getText={() => chart} label="Copy diagram source" />
-				{overlay && (
+			{pictures && <div className="absolute top-0 right-0 flex items-center gap-0.5">
+				<PictureCorner what="diagram" block={() => holderRef.current?.querySelector("svg")} />
+				{!displayOnly && <CopyCorner getText={() => chart} label="Copy diagram source" />}
+				{!displayOnly && overlay && (
 					<Hint
 					// Full-screen overlay copy (tooltip wave) — "session view" was
 					// internal direction-speak for the same thing.
@@ -364,20 +404,23 @@ export function MarkdownBlockquote(props: ComponentProps<"blockquote"> & ExtraPr
  *  serializes the REAL DOM table (the library's own extractor → Markdown). */
 export function MarkdownTable(props: ComponentProps<"table"> & ExtraProps) {
 	const displayOnly = useContext(MarkdownDisplayOnlyContext);
+	const pictures = usePictures();
 	const { children, node, ...rest } = props;
 	const ref = useRef<HTMLTableElement>(null);
 	return (
 		<div className="group/md relative my-4" data-testid="md-table">
-			{!displayOnly && <CopyCorner
-				// Contained in the table's top-right corner (owner note, 2026-09-19:
-				// the old -top-3 lifted only half the 24px button above the 12px
-				// offset, so it straddled the top outline). 4px inset, z above the
-				// cells it hovers over; the scroll container stays under it (the
-				// corner is fixed to the wrapper, not the scrolling table).
-				className="absolute top-1 right-1 z-10"
-				label="Copy table"
-				getText={() => (ref.current ? tableDataToMarkdown(extractTableDataFromElement(ref.current)) : "")}
-			/>}
+			{/* Contained in the table's top-right corner (owner note, 2026-09-19:
+			    the old -top-3 lifted only half the 24px button above the 12px
+			    offset, so it straddled the top outline). 4px inset, z above the
+			    cells it hovers over; the scroll container stays under it (the
+			    corner is fixed to the wrapper, not the scrolling table). */}
+			{pictures && <div className="absolute top-1 right-1 z-10 flex items-center gap-0.5">
+				<PictureCorner what="table" block={() => ref.current} />
+				{!displayOnly && <CopyCorner
+					label="Copy table"
+					getText={() => (ref.current ? tableDataToMarkdown(extractTableDataFromElement(ref.current)) : "")}
+				/>}
+			</div>}
 			<div className="overflow-x-auto">
 				<table
 					ref={ref}
