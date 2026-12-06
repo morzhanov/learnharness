@@ -69,3 +69,5 @@ export { agyCliInstallationResponse } from "./agy-cli.ts";
 // No import side effects; the boot sync lives in stores.ts.
 export * from "./custom-provider.ts";
 export { customProviderGet, customProviderMutation } from "./custom-provider-http.ts";
+// Save as PNG into the Pictures folder (Noema fork).
+export { MAX_PICTURE_BYTES, displayPath, isLocalClient, isPictureBytes, isPictureType, savePicture } from "./pictures.ts";

@@ -3,6 +3,7 @@
 import { DownloadIcon, MaximizeIcon } from "lucide-react";
 import { useSessionMermaid } from "@/components/session-overlay";
 import { downloadFile } from "@/components/artifacts/download";
+import { SavePictureButton } from "@/components/artifacts/save-picture";
 import { ToolCallCard } from "@/components/artifacts/tool-call-card";
 import type { ArtifactPartProps, ImageSnapshot, ShowImageDetails } from "@/src/core";
 import { useImageSnapshot } from "./use-image-snapshot";
@@ -68,10 +69,8 @@ function StoredImageCard({ details }: { details: ShowImageDetails }) {
 /** Resolved presentation shared by inline display, download and fullscreen. */
 export function ImagePresentation({ image }: { image: ImageSnapshot & Pick<ShowImageDetails, "path" | "caption"> }) {
 	const overlay = useSessionMermaid();
-	const save = () => {
-		const bytes = Uint8Array.from(atob(image.data), (c) => c.charCodeAt(0));
-		downloadFile(imageDownloadName(image), bytes, image.mimeType);
-	};
+	const bytes = () => Uint8Array.from(atob(image.data), (c) => c.charCodeAt(0));
+	const save = () => downloadFile(imageDownloadName(image), bytes(), image.mimeType);
 	return (
 		/* Auto dimensions let the width/60vh constraints scale the whole picture
 		   proportionally, never enlarge it. The wrapper hugs its displayed width;
@@ -99,6 +98,14 @@ export function ImagePresentation({ image }: { image: ImageSnapshot & Pick<ShowI
 					)}
 				</div>
 				<div className="flex shrink-0 items-center gap-1.5">
+					{/* To Pictures in one click (owner, 2026-12-06): the stored bytes,
+					    PNG or JPEG as they are, not redrawn. */}
+					<SavePictureButton
+						what={imageDownloadName(image).replace(/\.[^.]*$/, "")}
+						label="Save image to Pictures"
+						testId="image-save-png"
+						picture={() => new Blob([bytes()], { type: image.mimeType })}
+					/>
 					<button
 						type="button"
 						aria-label="Download image"

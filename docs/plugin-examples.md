@@ -236,7 +236,7 @@ into 12 families. Start in [`src/gallery.ts`](../plugins/ui-showcase/src/gallery
 | --- | --- |
 | Pickers | `mountModelPicker`, `mountThinkingPicker`, `mountKnowledgePicker` |
 | Writing | `mountComposer`, `mountDictation`, `mountStandardComposer` |
-| Controls/content | `mountButton`, `mountBadge`, `mountSettingsRows`, `mountMarkdown`, `mountTree`, `mountWorkerResult` |
+| Controls/content | `mountButton`, `mountBadge`, `mountPictureButton`, `mountSettingsRows`, `mountMarkdown`, `mountTree`, `mountWorkerResult` |
 | Overlays | `openMenu`, `openDialog`, `openSurface` |
 
 Then read [`src/main.ts`](../plugins/ui-showcase/src/main.ts) for capability checks and

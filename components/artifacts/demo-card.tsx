@@ -6,6 +6,7 @@ import { Toggle } from "@/components/settings/controls";
 import { InvertDiscIcon } from "@/components/artifacts/invert-disc";
 import { ChatActionsContext } from "@/components/chat";
 import { downloadFile, slugFilename } from "@/components/artifacts/download";
+import { SavePictureButton } from "@/components/artifacts/save-picture";
 import { DispatchCard } from "@/components/artifacts/dispatch-card";
 import type { ArtifactPartProps, DemoResult } from "@/src/core";
 
@@ -28,6 +29,68 @@ import type { ArtifactPartProps, DemoResult } from "@/src/core";
 
 // ─── bridge injection + message handling (pure, testable) ───────────────────
 
+/**
+ * The demo's picture of itself (Noema fork, 2026-12-06), part of the bridge:
+ * the parent asks {type:"demo-snapshot-request",id}; the demo answers
+ * {type:"demo-snapshot",id,png} with a PNG data URL of its page as it stands
+ * (slider positions, typed values, what its canvases show) at twice its size,
+ * or {…,error}. The sandbox keeps the parent out of the demo's page, so only
+ * the demo can draw it: a copy of the page, with each canvas swapped for an
+ * image of what it shows and each control's live state written into its
+ * attributes, drawn as an SVG foreignObject onto a canvas. Chromium allows
+ * that in the sandbox; Safari refuses it (the error says so).
+ */
+export const DEMO_SNAPSHOT_SOURCE = `var snap=function(){return new Promise(function(done,fail){
+var root=document.documentElement,body=document.body;
+var w=Math.ceil(Math.max(root.scrollWidth,root.clientWidth));
+var h=Math.ceil(Math.max(root.scrollHeight,body?body.scrollHeight:0,root.clientHeight));
+var copy=root.cloneNode(true);
+var fi=root.querySelectorAll("input,textarea,select"),ti=copy.querySelectorAll("input,textarea,select");
+for(var j=0;j<fi.length&&j<ti.length;j++){var a=fi[j],b=ti[j];
+if(a.type==="checkbox"||a.type==="radio"){if(a.checked)b.setAttribute("checked","");else b.removeAttribute("checked")}
+else if(a.tagName==="TEXTAREA"){b.textContent=a.value}
+else if(a.tagName==="SELECT"){for(var k=0;k<a.options.length&&k<b.options.length;k++){if(a.options[k].selected)b.options[k].setAttribute("selected","");else b.options[k].removeAttribute("selected")}}
+else if(a.type!=="file"&&a.type!=="password"){b.setAttribute("value",a.value)}}
+var keep=["display","box-sizing","width","height","margin","padding","border","border-radius","background","vertical-align","position","left","top","right","bottom","transform","float"];
+var fc=root.querySelectorAll("canvas"),tc=copy.querySelectorAll("canvas");
+for(var i=0;i<fc.length&&i<tc.length;i++){var c=fc[i],im=document.createElement("img"),cs=getComputedStyle(c);
+try{im.src=c.toDataURL("image/png")}catch(e){}
+im.setAttribute("style",keep.map(function(p){return p+":"+cs.getPropertyValue(p)}).join(";"));
+tc[i].parentNode.replaceChild(im,tc[i])}
+var sc=copy.querySelectorAll("script");for(var n=0;n<sc.length;n++)sc[n].parentNode.removeChild(sc[n]);
+var svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"><foreignObject x="0" y="0" width="100%" height="100%">'+new XMLSerializer().serializeToString(copy)+'</foreignObject></svg>';
+var scale=Math.min(2,8192/Math.max(w,h,1));
+var pic=new Image();
+pic.onload=function(){try{var cv=document.createElement("canvas");cv.width=Math.max(1,Math.round(w*scale));cv.height=Math.max(1,Math.round(h*scale));
+var x=cv.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,cv.width,cv.height);x.drawImage(pic,0,0,cv.width,cv.height);done(cv.toDataURL("image/png"))}catch(e){fail(e)}};
+pic.onerror=function(){fail(new Error("the page could not be drawn"))};
+pic.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg)})};
+window.addEventListener("message",function(e){var d=e.data;if(e.source!==parent||!d||d.type!=="demo-snapshot-request")return;
+snap().then(function(png){send({type:"demo-snapshot",id:d.id,png:png})},function(err){send({type:"demo-snapshot",id:d.id,error:String(err&&err.message||err)})})});`;
+
+/** The longest PNG data URL a demo's answer may carry (a 2x page is a few MB). */
+const MAX_SNAPSHOT_CHARS = 64 * 1024 * 1024;
+
+/** A demo's answer to a snapshot request, checked; null for any other message.
+ *  Pure. */
+export function readDemoSnapshot(data: unknown): { id: string; png?: string; error?: string } | null {
+	if (typeof data !== "object" || data === null) return null;
+	const message = data as { type?: unknown; id?: unknown; png?: unknown; error?: unknown };
+	if (message.type !== "demo-snapshot" || typeof message.id !== "string") return null;
+	if (typeof message.png === "string" && message.png.startsWith("data:image/png;base64,") && message.png.length <= MAX_SNAPSHOT_CHARS) {
+		return { id: message.id, png: message.png };
+	}
+	return { id: message.id, error: typeof message.error === "string" && message.error ? message.error : "no picture came back" };
+}
+
+/** The PNG inside a data URL. */
+export function pngFromDataUrl(url: string): Blob {
+	const binary = atob(url.slice(url.indexOf(",") + 1));
+	const bytes = new Uint8Array(binary.length);
+	for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+	return new Blob([bytes], { type: "image/png" });
+}
+
 export const DEMO_BRIDGE_SCRIPT = `<script>(function(){
 var send=function(m){try{parent.postMessage(m,"*")}catch(e){}};
 var post=function(){
@@ -44,6 +107,7 @@ window.addEventListener("load",post);
 window.addEventListener("error",function(e){send({type:"demo-error",message:e.message||String(e)})});
 setTimeout(post,50);
 setTimeout(post,400);
+${DEMO_SNAPSHOT_SOURCE}
 })();</script>`;
 
 /** Inject the bridge before </body> (or at the end of a body-less document). */
@@ -157,17 +221,50 @@ function DemoFrame({
 		}).catch(() => {});
 	};
 	const srcDoc = useMemo(() => buildDemoSrcDoc(html), [html]);
+	// Snapshot requests waiting for the demo's answer, by request id.
+	const snapshots = useRef(new Map<string, { resolve: (png: string) => void; reject: (error: Error) => void }>());
 
 	useEffect(() => {
+		const waiting = snapshots.current;
 		const onMessage = (event: MessageEvent) => {
 			// Only messages from THIS demo's iframe (the sandbox gives it an
 			// opaque origin; the window reference still matches).
 			if (!iframeRef.current || event.source !== iframeRef.current.contentWindow) return;
+			const snapshot = readDemoSnapshot(event.data);
+			if (snapshot) {
+				const request = waiting.get(snapshot.id);
+				waiting.delete(snapshot.id);
+				if (snapshot.png) request?.resolve(snapshot.png);
+				else request?.reject(new Error(`The demo could not take its picture: ${snapshot.error}`));
+				return;
+			}
 			setState((prev) => reduceDemoBridgeState(prev, event.data));
 		};
 		window.addEventListener("message", onMessage);
-		return () => window.removeEventListener("message", onMessage);
+		return () => {
+			window.removeEventListener("message", onMessage);
+			for (const request of waiting.values()) request.reject(new Error("The demo closed."));
+			waiting.clear();
+		};
 	}, []);
+
+	/** The demo as it stands, as a PNG (the button inverts it when the switch is on). */
+	const picture = async (): Promise<Blob> => {
+		const frame = iframeRef.current?.contentWindow;
+		if (!frame) throw new Error("The demo is not on screen.");
+		const id = Math.random().toString(36).slice(2);
+		const png = await new Promise<string>((resolve, reject) => {
+			const timer = setTimeout(() => {
+				if (snapshots.current.delete(id)) reject(new Error("The demo did not answer (an older or broken demo?)."));
+			}, 8000);
+			snapshots.current.set(id, {
+				resolve: (value) => { clearTimeout(timer); resolve(value); },
+				reject: (error) => { clearTimeout(timer); reject(error); },
+			});
+			frame.postMessage({ type: "demo-snapshot-request", id }, "*");
+		});
+		return pngFromDataUrl(png);
+	};
 
 	return (
 		<div className="rounded-xl border bg-card p-4 text-card-foreground" data-testid="demo-card">
@@ -189,6 +286,8 @@ function DemoFrame({
 						title="Invert colors"
 						discIcon={<InvertDiscIcon className="size-3" />}
 					/>
+					{/* The demo as it stands, as a PNG (owner, 2026-12-06). */}
+					<SavePictureButton what={title} label="Save demo as PNG to Pictures" testId="demo-save-png" picture={picture} inverted={inverted} />
 					<button
 						type="button"
 						aria-label="Download demo as HTML"

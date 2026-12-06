@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { ChatActionsContext } from "@/components/chat";
 import { DeliveredVisualsContext, JobsContext } from "@/components/jobs-context";
 import { DownloadIcon, MaximizeIcon } from "lucide-react";
@@ -8,6 +8,7 @@ import { InvertDiscIcon } from "@/components/artifacts/invert-disc";
 import { Toggle } from "@/components/settings/controls";
 import { useSessionMermaid } from "@/components/session-overlay";
 import { downloadFile } from "@/components/artifacts/download";
+import { SavePictureButton, imagePicture } from "@/components/artifacts/save-picture";
 import { DispatchCard } from "@/components/artifacts/dispatch-card";
 import { SvgImage } from "@/components/artifacts/svg-image";
 import { embedLearnerImage, type ArtifactPartProps, type ShowFigureDetails, type VisualResult } from "@/src/core";
@@ -89,6 +90,7 @@ export function VisualOutputCard({
 	// previews) it stays local-only. The toggled state also feeds the
 	// fullscreen overlay (openFigure).
 	const [inverted, setInverted] = useState(initialInverted);
+	const imageRef = useRef<HTMLImageElement>(null);
 	const toggleInverted = (next: boolean) => {
 		setInverted(next);
 		if (!actions?.chatId || !messageId) return;
@@ -153,6 +155,7 @@ export function VisualOutputCard({
 				data-testid="visual-svg"
 			>
 				<SvgImage
+					ref={imageRef}
 					svg={svg}
 					width={natural ?? undefined}
 					className={
@@ -180,6 +183,16 @@ export function VisualOutputCard({
 							discIcon={<InvertDiscIcon className="size-3" />}
 						/>
 					)}
+					{/* Save as PNG, as shown (owner, 2026-12-06): beside the SVG download. */}
+					<SavePictureButton
+						what="figure"
+						label="Save figure as PNG to Pictures"
+						testId="visual-save-png"
+						picture={() => {
+							if (!imageRef.current) throw new Error("The figure is not on screen.");
+							return imagePicture(imageRef.current, { inverted: shownInverted });
+						}}
+					/>
 					<button
 						type="button"
 						aria-label="Download figure as SVG"

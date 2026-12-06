@@ -18,6 +18,7 @@
 - [PluginMenuProps](#pluginmenuprops)
 - [PluginModelPickerProps](#pluginmodelpickerprops)
 - [PluginModelValue](#pluginmodelvalue)
+- [PluginPictureButtonProps](#pluginpicturebuttonprops)
 - [PluginSettingsRow](#pluginsettingsrow)
 - [PluginSettingsRowBase](#pluginsettingsrowbase) — supporting declaration
 - [PluginSettingsSchema](#pluginsettingsschema)
@@ -687,6 +688,65 @@ provider: string;
 id: string;
 ```
 
+## PluginPictureButtonProps
+
+Public SDK type, exported as `PluginPictureButtonProps`. Import with `import type`; the SDK has no runtime exports.
+
+The host's picture button (Noema fork): one click keeps the
+picture, in the Pictures folder of the computer the engine runs on, through
+a phone's or tablet's share sheet, or as a download elsewhere.
+
+```ts
+export interface PluginPictureButtonProps {
+    what: string;
+    picture: () => Blob | Promise<Blob>;
+    label?: string;
+    inverted?: boolean;
+}
+```
+
+**Member index** (including nested object members; inherited members are defined in the linked base types):
+
+- [what](#pluginpicturebuttonprops-what)
+- [picture](#pluginpicturebuttonprops-picture)
+- [label](#pluginpicturebuttonprops-label)
+- [inverted](#pluginpicturebuttonprops-inverted)
+
+### PluginPictureButtonProps what
+
+What the picture shows, e.g. a demo's title; it names the file.
+
+```ts
+what: string;
+```
+
+### PluginPictureButtonProps picture
+
+Makes the picture when the button is clicked: a PNG or JPEG.
+
+```ts
+picture: () => Blob | Promise<Blob>;
+```
+
+**Returns:** `Blob \| Promise<Blob>`.
+
+### PluginPictureButtonProps label
+
+The accessible name and tooltip. Default "Save as PNG to Pictures".
+
+```ts
+label?: string;
+```
+
+### PluginPictureButtonProps inverted
+
+Keep the picture inverted, as an invert switch shows it (CSS
+`invert(1) hue-rotate(180deg)`). The host applies it to what `picture` returns.
+
+```ts
+inverted?: boolean;
+```
+
 ## PluginSettingsRow
 
 Public SDK type, exported as `PluginSettingsRow`. Import with `import type`; the SDK has no runtime exports.
@@ -1062,6 +1122,7 @@ export interface PluginUi {
     mountStandardComposer(container: HTMLElement, props: PluginStandardComposerProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginStandardComposerProps>;
     mountButton(container: HTMLElement, props: PluginButtonProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginButtonProps>;
     mountBadge(container: HTMLElement, props: PluginBadgeProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginBadgeProps>;
+    mountPictureButton(container: HTMLElement, props: PluginPictureButtonProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginPictureButtonProps>;
     mountSettingsRows(container: HTMLElement, props: PluginSettingsSchema, options: PluginWidgetOptions): PluginWidgetHandle<PluginSettingsSchema>;
     mountMarkdown(container: HTMLElement, props: PluginMarkdownProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginMarkdownProps>;
     mountTree(container: HTMLElement, tree: PluginTreeProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginTreeProps>;
@@ -1073,7 +1134,7 @@ export interface PluginUi {
 }
 ```
 
-**Related types:** [PluginBadgeProps](plugin-ui.md#pluginbadgeprops), [PluginButtonProps](plugin-ui.md#pluginbuttonprops), [PluginComposerProps](plugin-ui.md#plugincomposerprops), [PluginDialogProps](plugin-ui.md#plugindialogprops), [PluginDictationHandle](plugin-ui.md#plugindictationhandle), [PluginDictationProps](plugin-ui.md#plugindictationprops), [PluginKnowledgePickerProps](plugin-ui.md#pluginknowledgepickerprops), [PluginMarkdownProps](plugin-ui.md#pluginmarkdownprops), [PluginMenuProps](plugin-ui.md#pluginmenuprops), [PluginModelPickerProps](plugin-ui.md#pluginmodelpickerprops), [PluginSettingsSchema](plugin-ui.md#pluginsettingsschema), [PluginStandardComposerProps](plugin-ui.md#pluginstandardcomposerprops), [PluginSurfaceProps](plugin-ui.md#pluginsurfaceprops), [PluginSurfaceTarget](plugin-ui.md#pluginsurfacetarget), [PluginThinkingPickerProps](plugin-ui.md#pluginthinkingpickerprops), [PluginTreeProps](plugin-tree.md#plugintreeprops), [PluginWidgetHandle](plugin-ui.md#pluginwidgethandle), [PluginWidgetOptions](plugin-ui.md#pluginwidgetoptions), [PluginWorkerResultProps](plugin-ui.md#pluginworkerresultprops).
+**Related types:** [PluginBadgeProps](plugin-ui.md#pluginbadgeprops), [PluginButtonProps](plugin-ui.md#pluginbuttonprops), [PluginComposerProps](plugin-ui.md#plugincomposerprops), [PluginDialogProps](plugin-ui.md#plugindialogprops), [PluginDictationHandle](plugin-ui.md#plugindictationhandle), [PluginDictationProps](plugin-ui.md#plugindictationprops), [PluginKnowledgePickerProps](plugin-ui.md#pluginknowledgepickerprops), [PluginMarkdownProps](plugin-ui.md#pluginmarkdownprops), [PluginMenuProps](plugin-ui.md#pluginmenuprops), [PluginModelPickerProps](plugin-ui.md#pluginmodelpickerprops), [PluginPictureButtonProps](plugin-ui.md#pluginpicturebuttonprops), [PluginSettingsSchema](plugin-ui.md#pluginsettingsschema), [PluginStandardComposerProps](plugin-ui.md#pluginstandardcomposerprops), [PluginSurfaceProps](plugin-ui.md#pluginsurfaceprops), [PluginSurfaceTarget](plugin-ui.md#pluginsurfacetarget), [PluginThinkingPickerProps](plugin-ui.md#pluginthinkingpickerprops), [PluginTreeProps](plugin-tree.md#plugintreeprops), [PluginWidgetHandle](plugin-ui.md#pluginwidgethandle), [PluginWidgetOptions](plugin-ui.md#pluginwidgetoptions), [PluginWorkerResultProps](plugin-ui.md#pluginworkerresultprops).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -1085,6 +1146,7 @@ export interface PluginUi {
 - [mountStandardComposer](#pluginui-mountstandardcomposer)
 - [mountButton](#pluginui-mountbutton)
 - [mountBadge](#pluginui-mountbadge)
+- [mountPictureButton](#pluginui-mountpicturebutton)
 - [mountSettingsRows](#pluginui-mountsettingsrows)
 - [mountMarkdown](#pluginui-mountmarkdown)
 - [mountTree](#pluginui-mounttree)
@@ -1233,6 +1295,24 @@ mountBadge(container: HTMLElement, props: PluginBadgeProps, options: PluginWidge
 | `options` | `PluginWidgetOptions` |
 
 **Returns:** `PluginWidgetHandle<PluginBadgeProps>`.
+
+### PluginUi mountPictureButton
+
+Mount the host's picture button (the icon beside a figure's other controls)
+and return its handle. A click calls `picture` and keeps what it returns;
+the button shows where it went. A failure is shown beside it.
+
+```ts
+mountPictureButton(container: HTMLElement, props: PluginPictureButtonProps, options: PluginWidgetOptions): PluginWidgetHandle<PluginPictureButtonProps>;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `container` | `HTMLElement` |
+| `props` | `PluginPictureButtonProps` |
+| `options` | `PluginWidgetOptions` |
+
+**Returns:** `PluginWidgetHandle<PluginPictureButtonProps>`.
 
 ### PluginUi mountSettingsRows
 

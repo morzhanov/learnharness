@@ -2,7 +2,7 @@
 
 import { Component, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { PluginBadgeProps, PluginButtonProps, PluginDialogProps, PluginMenuProps, PluginSurfaceProps, PluginSurfaceTarget, PluginUi, PluginWidgetHandle, PluginWidgetOptions } from "@/src/core";
+import type { PluginBadgeProps, PluginButtonProps, PluginPictureButtonProps, PluginDialogProps, PluginMenuProps, PluginSurfaceProps, PluginSurfaceTarget, PluginUi, PluginWidgetHandle, PluginWidgetOptions } from "@/src/core";
 import type { Dictation } from "@/components/dictation";
 import { PluginComposer, PluginDictation, PluginStandardComposer } from "@/components/plugin-composer";
 import { PluginModelPicker, PluginThinkingPicker } from "@/components/plugin-model-picker";
@@ -10,6 +10,7 @@ import { PluginKnowledgePicker } from "@/components/plugin-knowledge-picker";
 import { PluginSettingsRows } from "@/components/plugin-settings-rows";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { SavePictureButton } from "@/components/artifacts/save-picture";
 import { PluginWorkerResultSurface } from "@/components/plugin-worker-result";
 import { HostMarkdown } from "@/components/host-markdown";
 import { PluginTree, validatePluginTree } from "@/components/plugin-tree";
@@ -77,6 +78,13 @@ function validateBadge({ text, color }: PluginBadgeProps) {
 		!globalThis.CSS.supports("background-color", `color-mix(in oklab, ${color} 15%, transparent)`))) {
 		throw new TypeError("Badge color must be a valid CSS color supporting a background tint.");
 	}
+}
+
+function validatePictureButton({ what, picture, label, inverted }: PluginPictureButtonProps) {
+	if (typeof what !== "string") throw new TypeError("Picture button `what` must be a string.");
+	if (typeof picture !== "function") throw new TypeError("Picture button `picture` must be a function.");
+	if (label !== undefined && (typeof label !== "string" || !label.trim())) throw new TypeError("Picture button label must be non-empty text.");
+	if (inverted !== undefined && typeof inverted !== "boolean") throw new TypeError("Picture button `inverted` must be a boolean.");
 }
 
 function validateSurfaceBackground({ background }: PluginSurfaceProps) {
@@ -204,6 +212,7 @@ export function createPluginUiStore() {
 					{!props.iconOnly && props.label}
 				</Button>, undefined, false, validateButton),
 				mountBadge: (target, props, options) => mount(target, props, options, props => <StatusBadge {...props} />, undefined, false, validateBadge),
+				mountPictureButton: (target, props, options) => mount(target, props, options, props => <SavePictureButton what={props.what} picture={props.picture} label={props.label} inverted={props.inverted} />, undefined, false, validatePictureButton),
 				mountSettingsRows: (target, props, options) => mount(target, props, options, (schema, runtime) => <PluginSettingsRows schema={schema} onError={runtime.report} />),
 				mountMarkdown: (target, props, options) => mount(target, props, options, props => <HostMarkdown text={props.text} />),
 				mountTree: (target, tree, options) => mount(target, tree, options, (tree, runtime) => <PluginTree {...tree} signal={runtime.signal} onError={runtime.report}
