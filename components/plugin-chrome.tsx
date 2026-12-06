@@ -85,7 +85,9 @@ export function PluginSidebarActions({ children }: { children: ReactNode }) {
 
 export function PluginGraphActions() {
 	const { snapshot } = usePlugins();
-	const { open } = useSidebar();
+	// The phone drawer covers the page: the toggle keeps its place there.
+	const { open: sidebarOpen, phone } = useSidebar();
+	const open = sidebarOpen && !phone;
 	const actions = placedPluginActions(snapshot.plugins, GRAPH_CONTEXT);
 	if (!actions.length) return null;
 	// Only buttons intercept canvas input. Wheel events over a button still

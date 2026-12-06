@@ -148,9 +148,13 @@ const BROKEN_RUN: DemoRunResult = {
 	ok: false,
 };
 
+const WIDE_RUN: DemoRunResult = { consoleErrors: [], pageErrors: [], failedRequests: [], narrowOverflow: 180, ok: false };
+
 function fakeHeadless(opts: {
 	/** Return BROKEN_RUN for html matching this substring, else CLEAN_RUN. */
 	brokenWhenIncludes?: string;
+	/** Return WIDE_RUN (too wide for a phone) for html matching this substring. */
+	wideWhenIncludes?: string;
 	/** Throw for the first N renderSvg calls (then succeed). */
 	renderFailures?: number;
 } = {}): HeadlessApi & { demoRuns: string[]; svgRenders: string[] } {
@@ -165,6 +169,7 @@ function fakeHeadless(opts: {
 		},
 		async runDemo(html: string): Promise<DemoRunResult> {
 			api.demoRuns.push(html);
+			if (opts.wideWhenIncludes && html.includes(opts.wideWhenIncludes)) return WIDE_RUN;
 			return opts.brokenWhenIncludes && html.includes(opts.brokenWhenIncludes) ? BROKEN_RUN : CLEAN_RUN;
 		},
 		async renderSvg(svg: string): Promise<Buffer> {
@@ -666,6 +671,20 @@ describe("demo builder (fake model + fake headless)", () => {
 		assert.equal(result.tested, true, "the loop ran");
 		assert.match(result.notes ?? "", /^FAILED:/);
 		assert.match(result.notes ?? "", /ReferenceError/);
+	});
+
+	it("a demo too wide for a phone does not pass, and the builder is told by how much", async () => {
+		const headless = fakeHeadless({ wideWhenIncludes: "WIDE" });
+		const results: string[] = [];
+		const model = scriptedModel([
+			{ toolCalls: [{ toolCallId: "w1", toolName: "write_demo", input: { html: `${GOOD_HTML}<!-- WIDE -->` } }] },
+			{ toolCalls: [{ toolCallId: "r1", toolName: "run_demo", input: {} }] },
+			{ text: "Done." },
+		]);
+		const result = await runDemoBuilder({ title: "T", brief: "b" }, { engine: model, headless, onActivity: (line) => results.push(line) });
+		assert.equal(result.html, "", "never delivered");
+		assert.match(result.notes ?? "", /^FAILED: .*180px too wide for a phone/);
+		assert.ok(results.some((line) => line.includes("180px too wide for a phone")), results.join(" | "));
 	});
 
 	it("fails fast with a clear message when no Chrome is available (never skips testing)", async () => {

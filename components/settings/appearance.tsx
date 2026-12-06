@@ -93,6 +93,9 @@ export function appearanceVars(
 	// The ONE documented reading-size variable (typography round 4): prose,
 	// inputs, and session titles all read it, so one setProperty moves them.
 	vars["--lh-prose-size"] = `${a.proseFontSize}px`;
+	// The same choice under a second name the phone layout derives its
+	// smaller size from (app/globals.css, "THE PHONE LAYOUT").
+	vars["--lh-reading-size"] = `${a.proseFontSize}px`;
 	// Code surfaces opt in to this token; never change prose or UI shaping.
 	// "normal" permits the font's behavior rather than forcing glyph joining.
 	vars["--lh-code-ligatures"] = a.codeLigatures ? "normal" : "none";

@@ -5,7 +5,7 @@ import { serverExecute } from "../tool-execute.ts";
 import type { PiEngine } from "../models.ts";
 import { runSubagent } from "./pi-run.ts";
 import type { DemoResult } from "../../core/contracts.ts";
-import { getHeadless, type DemoRunResult, type HeadlessApi } from "./headless.ts";
+import { getHeadless, NARROW_DEMO_WIDTH, type DemoRunResult, type HeadlessApi } from "./headless.ts";
 import { healToolRecord } from "../tools/heal.ts";
 
 /**
@@ -56,6 +56,9 @@ Runtime contract (the document runs in a sandboxed iframe, sandbox="allow-script
 - NO localStorage, sessionStorage, or document.cookie — the sandbox makes them throw.
 - The parent sizes the iframe to the document height automatically; just build normal flowing layout.
   Make the demo fill the width and size its own height sensibly.
+- It must also work on a phone, where the frame is only about 320px wide: size canvases and SVGs to the
+  container's width (never a fixed pixel width), let rows of controls wrap or stack below the drawing,
+  and make dragging work by touch as well as by mouse (pointer events). run_demo checks the width.
 
 Build quality:
 - The demo must directly serve the brief: every control named in the brief must exist and do the thing.
@@ -66,7 +69,7 @@ Build quality:
 THE HOUSE RULE — never deliver untested:
 1. Call write_demo with the complete HTML document.
 2. Call run_demo. It loads the file in a headless browser, waits ~2s, and reports console errors, uncaught
-   errors (window.onerror), and failed requests. Optionally pass a probe: a JS expression evaluated in
+   errors (window.onerror), failed requests, and a page too wide for a 320px phone screen. Optionally pass a probe: a JS expression evaluated in
    the page (e.g. "typeof window.simulate === 'function'" or a state assertion) to check deeper.
 3. If run_demo reports problems, FIX the document and call write_demo again, then run_demo again.
    Iterate until run_demo reports PASSED.
@@ -151,6 +154,7 @@ function summarizeCounts(result: DemoRunResult): string {
 		result.consoleErrors.length > 0 ? `${result.consoleErrors.length} console error${result.consoleErrors.length === 1 ? "" : "s"}` : null,
 		result.pageErrors.length > 0 ? `${result.pageErrors.length} page error${result.pageErrors.length === 1 ? "" : "s"}` : null,
 		result.failedRequests.length > 0 ? `${result.failedRequests.length} failed request${result.failedRequests.length === 1 ? "" : "s"}` : null,
+		result.narrowOverflow ? `${result.narrowOverflow}px too wide for a phone` : null,
 	].filter(Boolean);
 	return counts.length > 0 ? counts.join(", ") : "ok";
 }
@@ -161,7 +165,7 @@ function formatRunResult(result: DemoRunResult): string {
 			result.probeResult !== undefined
 				? ` Probe result: ${JSON.stringify(result.probeResult) ?? "undefined"}.`
 				: "";
-		return `PASSED: no console errors, no uncaught errors, no failed requests.${probe} If you are satisfied, finish with your notes; otherwise keep improving and re-test.`;
+		return `PASSED: no console errors, no uncaught errors, no failed requests, fits a ${NARROW_DEMO_WIDTH}px phone screen.${probe} If you are satisfied, finish with your notes; otherwise keep improving and re-test.`;
 	}
 	const sections: string[] = [`FAILED: ${summarizeCounts(result)}.`];
 	if (result.consoleErrors.length > 0)
@@ -170,6 +174,8 @@ function formatRunResult(result: DemoRunResult): string {
 		sections.push(`Uncaught errors:\n${result.pageErrors.slice(0, 10).map((e) => `- ${e}`).join("\n")}`);
 	if (result.failedRequests.length > 0)
 		sections.push(`Failed requests:\n${result.failedRequests.slice(0, 10).map((r) => `- ${r}`).join("\n")}`);
+	if (result.narrowOverflow)
+		sections.push(`Phone width: at ${NARROW_DEMO_WIDTH}px wide the page is ${result.narrowOverflow}px wider than the screen. Size the canvas or SVG to the container's width and let the controls wrap or stack.`);
 	sections.push("Fix the document (write_demo) and re-test (run_demo).");
 	return sections.join("\n");
 }

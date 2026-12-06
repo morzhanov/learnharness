@@ -33,6 +33,7 @@ import { HostContentRootContext, HostRouteLifetimeProvider } from "@/components/
 import { isInteractionScopeEligible } from "@/components/plugin-input-focus";
 import { InteractionLayersProvider, useInteractionLayers, useOptionalInteractionLayers } from "@/components/interaction-layers";
 import { StartupMessage, type StartupMessageOffer } from "@/components/startup-message";
+import { usePhone } from "@/components/use-phone";
 
 /**
  * Toggleable sidebar — NOT a modal drawer: no backdrop, no focus theft. It
@@ -102,9 +103,13 @@ declare global {
 	}
 }
 
-const SidebarContext = createContext<{ open: boolean; toggle: () => void }>({
+/** `phone`: the sidebar is a drawer over the page (see SidebarProvider);
+ *  `closeDrawer` shuts it after a choice made inside it. */
+const SidebarContext = createContext<{ open: boolean; toggle: () => void; phone: boolean; closeDrawer: () => void }>({
 	open: false,
 	toggle: () => {},
+	phone: false,
+	closeDrawer: () => {},
 });
 
 export function useSidebar() {
@@ -124,6 +129,14 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 	const [open, setOpen] = useState(false);
 	const [narrow, setNarrow] = useState(false);
 	const [mounted, setMounted] = useState(false);
+	/* PHONE DRAWER (Noema fork, 2026-12-06): on a phone the sidebar would
+	   leave the page about 100px, so it slides OVER the page instead, with a
+	   backdrop. It starts closed on every load and closes again after a
+	   choice; opening or closing it there never touches the persisted
+	   desktop preference. */
+	const phone = usePhone();
+	const [drawer, setDrawer] = useState(false);
+	const closeDrawer = useCallback(() => setDrawer(false), []);
 
 	useEffect(() => {
 		// Electron shell detection (merged chrome, 2026-09-17): keys the
@@ -166,6 +179,10 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 	}, []);
 
 	const toggle = useCallback(() => {
+		if (phone) {
+			setDrawer((v) => !v);
+			return;
+		}
 		// Opening while narrow (auto-closed, or the user's own closed-at-
 		// narrow): ask the shell to widen to the threshold — the resize
 		// listener flips `narrow` and the sidebar appears. The preference
@@ -181,7 +198,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 			localStorage.setItem(STORAGE_KEY, v ? "0" : "1");
 			return !v;
 		});
-	}, [narrow, open]);
+	}, [narrow, open, phone]);
 
 	// ⌘B: the global shortcut dispatches kbdEventForAction("toggle-sidebar")
 	// and the context answers on exactly that name — the shared spelling
@@ -197,9 +214,10 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 	}, [toggle]);
 
 	return (
-		<SidebarContext.Provider value={{ open: open && !narrow, toggle }}>
+		<SidebarContext.Provider value={{ open: phone ? drawer : open && !narrow, toggle, phone, closeDrawer }}>
 			{/* transitions gated on mount: no slide-in flash on page load */}
-			<div className={cn("flex h-dvh", mounted && "[&_.sidebar-motion]:transition-[width,margin,opacity]")}>{children}</div>
+			{/* lh-safe-*: clear of the notch and home indicator when installed (globals.css). */}
+			<div className={cn("lh-safe-x lh-safe-y flex h-dvh", mounted && "[&_.sidebar-motion]:transition-[width,margin,opacity]")}>{children}</div>
 		</SidebarContext.Provider>
 	);
 }
@@ -217,7 +235,9 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
  *  The icon fades with the slot and is clipped by it as it collapses —
  *  no popping in either direction. */
 export function SidebarToggle() {
-	const { open, toggle } = useSidebar();
+	// The phone drawer covers the page, so its toggle keeps its place.
+	const { open: sidebarOpen, toggle, phone } = useSidebar();
+	const open = sidebarOpen && !phone;
 	return (
 		<span
 			className={cn(
@@ -417,7 +437,7 @@ const KIND_FILTER_KEY = "lh:session-kind-filter";
 function SessionsSidebar() {
 	const { appearance: { compactSessionList } } = useAppearance();
 	const interactions = useInteractionLayers();
-	const { open, toggle } = useSidebar();
+	const { open, toggle, phone, closeDrawer } = useSidebar();
 	const [chats, setChats] = useState<ChatListItem[] | null>(null);
 	const [query, setQuery] = useState("");
 	const [kindFilter, setKindFilter] = useState<SessionKindFilter>("all");
@@ -432,6 +452,8 @@ function SessionsSidebar() {
 	const pathname = usePathname();
 	const router = useRouter();
 	const { open: openSettings } = useSettingsDialog();
+	// The phone drawer shuts once the choice made in it has navigated.
+	useEffect(() => closeDrawer(), [pathname, closeDrawer]);
 
 	/* New session (owner, 2026-09-13): NO POST — the button opens the
 	   sessionless draft view; the session is created only when the first
@@ -820,11 +842,18 @@ function SessionsSidebar() {
 	});
 
 	return (
+		<>
+		{phone && open && <div aria-hidden="true" data-testid="sidebar-backdrop" className="fixed inset-0 z-40 bg-black/50" onClick={closeDrawer} />}
 		<aside
-			className={cn("sidebar-motion shrink-0 overflow-hidden duration-200", open ? "w-72" : "w-0")}
+			// Open is translate-none, not translate-x-0: any translate makes the
+			// drawer the containing block of the fixed dialogs inside it.
+			className={phone
+				? cn("lh-safe-y fixed inset-y-0 left-0 z-40 w-72 max-w-[85vw] overflow-hidden bg-background transition-transform duration-200", open ? "translate-none shadow-xl" : "-translate-x-full")
+				: cn("sidebar-motion shrink-0 overflow-hidden duration-200", open ? "w-72" : "w-0")}
 			aria-hidden={!open}
+			inert={phone && !open}
 		>
-			<div className="flex h-full w-72 flex-col border-r bg-background">
+			<div className="flex h-full w-72 flex-col border-r bg-background max-sm:w-full">
 				{/* LH wordmark — the owner's header; close toggle sits at the edge.
 				    Merged chrome (2026-09-17): in Electron this band is the
 				    window's drag surface and starts after the traffic lights
@@ -1044,7 +1073,7 @@ function SessionsSidebar() {
 						<Hint label="Settings" action="open-settings" side="right">
 							<button
 								type="button"
-								onClick={() => openSettings()}
+								onClick={() => { closeDrawer(); openSettings(); }}
 								data-testid="settings-entry"
 								className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 							>
@@ -1182,6 +1211,7 @@ function SessionsSidebar() {
 					onDeleted={onFolderDeleted}
 				/>
 			</aside>
+		</>
 	);
 }
 

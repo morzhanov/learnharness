@@ -29,8 +29,32 @@ export interface DemoRunResult {
 	failedRequests: string[];
 	/** Value of the optional probe expression, when requested and successful. */
 	probeResult?: unknown;
+	/** How many px the page runs past a NARROW_DEMO_WIDTH screen, when it does. */
+	narrowOverflow?: number;
 	/** True when nothing above recorded anything. */
 	ok: boolean;
+}
+
+/** About the width of a lesson's demo frame on a phone (Noema fork,
+ *  2026-12-06): a demo that does not fit it is cut off there. */
+export const NARROW_DEMO_WIDTH = 320;
+
+/** How far the settled page runs past a NARROW_DEMO_WIDTH-wide screen, in
+ *  whole px (0 when it fits). The page's own viewport is restored after. A
+ *  failed measurement counts as fitting: it must not fail a working demo. */
+async function narrowOverflowOf(page: import("puppeteer-core").Page): Promise<number> {
+	let before: ReturnType<typeof page.viewport> = null;
+	try {
+		before = page.viewport();
+		await page.setViewport({ width: NARROW_DEMO_WIDTH, height: 720 });
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		const over = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth ?? 0) - document.documentElement.clientWidth);
+		return typeof over === "number" && over > 1 ? Math.round(over) : 0;
+	} catch {
+		return 0;
+	} finally {
+		if (before) await page.setViewport(before).catch(() => {});
+	}
 }
 
 export interface RunDemoOptions {
@@ -378,6 +402,7 @@ export async function runDemoOnPage(page: import("puppeteer-core").Page, html: s
 	const failedRequests: string[] = [];
 	let probeResult: unknown;
 	let probed = false;
+	let narrowOverflow = 0;
 
 	const onConsole = (msg: import("puppeteer-core").ConsoleMessage) => {
 		if (msg.type() === "error") consoleErrors.push(msg.text());
@@ -400,6 +425,7 @@ export async function runDemoOnPage(page: import("puppeteer-core").Page, html: s
 				}
 				probed = true;
 			}
+			narrowOverflow = await narrowOverflowOf(page);
 		} catch (err) {
 			if (err instanceof IsolatedPageCleanupError) throw err;
 			pageErrors.push(err instanceof Error ? err.message : String(err));
@@ -417,7 +443,8 @@ export async function runDemoOnPage(page: import("puppeteer-core").Page, html: s
 		pageErrors,
 		failedRequests,
 		...(probed ? { probeResult } : {}),
-		ok: consoleErrors.length === 0 && pageErrors.length === 0 && failedRequests.length === 0,
+		...(narrowOverflow ? { narrowOverflow } : {}),
+		ok: consoleErrors.length === 0 && pageErrors.length === 0 && failedRequests.length === 0 && !narrowOverflow,
 	};
 }
 

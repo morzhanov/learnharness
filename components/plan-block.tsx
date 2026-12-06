@@ -20,6 +20,7 @@ import {
 import type { PlanBlockData, PlanNodeStatus, PlanTree } from "@/src/core";
 import { derivedNodeStatus, derivePlanStatuses } from "@/src/core";
 import { Hint } from "@/components/ui/hint";
+import { PinchTracker } from "@/components/pinch";
 import { useAppearance } from "@/components/settings/appearance";
 import { InteractionLayerOwner, useInteractionLayer } from "./interaction-layers";
 
@@ -671,9 +672,18 @@ export function PlanPopup({ messages, onClose }: { messages: readonly PopupMessa
 	// per-frame — the transition is off while dragging or it rubber-bands.
 	const [panning, setPanning] = useState(false);
 	const dragRef = useRef<{ px: number; py: number; x: number; y: number; moved: boolean } | null>(null);
+	const pinchRef = useRef(new PinchTracker());
 	const startDrag = (e: React.PointerEvent<HTMLDivElement>) => {
 		if (e.button !== 0) return;
 		if ((e.target as HTMLElement).closest("button")) return;
+		// A second finger turns the pan into a pinch (pinch.ts), also at the
+		// fitted floor, where panning is off.
+		if (pinchRef.current.down(e)) {
+			dragRef.current = null;
+			setPanning(true);
+			e.currentTarget.setPointerCapture(e.pointerId);
+			return;
+		}
 		if (atFloor) return;
 		dragRef.current = { px: e.clientX, py: e.clientY, x: view.x, y: view.y, moved: false };
 		setPanning(true);
@@ -681,6 +691,14 @@ export function PlanPopup({ messages, onClose }: { messages: readonly PopupMessa
 		e.currentTarget.setPointerCapture(e.pointerId);
 	};
 	const moveDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+		const step = pinchRef.current.move(e);
+		if (step) {
+			const rect = e.currentTarget.getBoundingClientRect();
+			userAdjustedRef.current = true;
+			setView((v) => zoomedGraphView(v, step.factor, fitZoom, { x: step.x - rect.left, y: step.y - rect.top }, box, size));
+			return;
+		}
+		if (pinchRef.current.active) return;
 		const d = dragRef.current;
 		if (!d) return;
 		d.moved = true;
@@ -689,6 +707,7 @@ export function PlanPopup({ messages, onClose }: { messages: readonly PopupMessa
 		);
 	};
 	const endDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+		pinchRef.current.up(e);
 		const d = dragRef.current;
 		if (d) {
 			dragRef.current = null;
@@ -783,7 +802,7 @@ export function PlanPopup({ messages, onClose }: { messages: readonly PopupMessa
 						</div>
 						<PlanLayoutProbe probe={plan.probe} />
 						<div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between p-2">
-							<span className="text-xs text-muted-foreground/60">Drag to pan · scroll to zoom</span>
+							<span className="text-xs text-muted-foreground/60"><span className="pointer-coarse:hidden">Drag to pan · scroll to zoom</span><span className="hidden pointer-coarse:inline">Drag to pan · pinch to zoom</span></span>
 							<div className="flex gap-1">
 								<Hint label="Zoom out" side="bottom">
 <button

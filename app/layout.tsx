@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Source_Sans_3 } from "next/font/google";
 import { connection } from "next/server";
 import "katex/dist/katex.min.css";
@@ -19,7 +19,29 @@ const prose = Source_Sans_3({ subsets: ["latin"], variable: "--font-sans3" });
 export const metadata: Metadata = {
 	title: "Noema",
 	description: "A personal learning system: curricula, teaching, practice, and a knowledge graph of what you know.",
+	// Installable on a phone's home screen (Noema fork, 2026-12-06). The
+	// manifest and icons are Noema's: Caddy serves them beside the engine
+	// from the noema repo's assets/icons (lab's `icons`).
+	manifest: "/manifest.webmanifest",
+	appleWebApp: { capable: true, title: "Noema", statusBarStyle: "black-translucent" },
+	icons: { apple: "/apple-touch-icon.png" },
+	// Next writes only the unprefixed capable tag; iOS before 16.4 reads this one.
+	other: { "apple-mobile-web-app-capable": "yes" },
 };
+
+/** viewport-fit=cover: the installed app draws under the status bar and
+ *  around the home indicator, and the frame's lh-safe-* padding keeps the
+ *  content clear of them. The browser's own bars take the active theme's
+ *  background. */
+export async function generateViewport(): Promise<Viewport> {
+	await connection();
+	return {
+		width: "device-width",
+		initialScale: 1,
+		viewportFit: "cover",
+		themeColor: readThemeBoot().vars["--background"],
+	};
+}
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
 	// The theme is server-rendered — its class AND its color variables —
