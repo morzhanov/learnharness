@@ -8,8 +8,9 @@
  * device itself (it has nothing to send to itself).
  * POST: the PNG or JPEG itself, ?name= as for saving;
  * { queued: true, to, name, waiting, notified? }. Any of the owner's devices
- * may send. With LH_SEND_NOTIFY_URL set the device is also notified, which
- * runs its Shortcut; `notified` says whether that worked (absent: no URL).
+ * may send. With a notification service set up (ntfy or Pushover, see
+ * notifyDevice) the device is also notified, which runs its Shortcut;
+ * `notified` says whether that worked (absent: no service).
  */
 import { clientAddress, deviceAddresses, notifyDevice, queuePicture, readPictureBody, sendTarget } from "@/src/server";
 

@@ -22,6 +22,9 @@
  * also posts a short "Noema" notification there. On the iPad the ntfy app
  * shows it, and a Shortcuts automation on that notification takes the
  * pictures at once: no tap at all, even with Notability already open.
+ * (2026-12-07) ntfy's pushes to the iPad stopped arriving, so Pushover can
+ * carry the notification instead (LH_SEND_NOTIFY_VIA=pushover, see
+ * notifyDevice); ntfy stays, to switch back to.
  */
 import { execFile } from "node:child_process";
 import fs from "node:fs";
@@ -260,28 +263,65 @@ export async function takePictures(dir: string = outboxDir(), now: Date = new Da
 /** How long the notification may take; the picture is queued either way. */
 export const NOTIFY_TIMEOUT_MS = 5000;
 
-/** Tell the device that pictures wait: an ntfy-style POST to LH_SEND_NOTIFY_URL,
- *  titled "Noema" (what the iPad's automation filters on), saying how many.
- *  Null when no URL is set; never throws. */
+/** Pushover's message API. */
+export const PUSHOVER_URL = "https://api.pushover.net/1/messages.json";
+
+/** Tell the device that pictures wait, in a notification titled "Noema" (what
+ *  the iPad's automation filters on) saying how many. LH_SEND_NOTIFY_VIA picks
+ *  the service:
+ *  - "ntfy" (also when unset): a POST to the topic URL LH_SEND_NOTIFY_URL;
+ *  - "pushover": Pushover's API, with the application token
+ *    LH_SEND_PUSHOVER_TOKEN and the user key LH_SEND_PUSHOVER_USER, only to
+ *    the device named LH_SEND_PUSHOVER_DEVICE when set (the account's other
+ *    devices carry other notifications).
+ *  Both stay configured, so switching back is one word. Null when nothing is
+ *  set up; never throws. */
 export async function notifyDevice(
 	waiting: number,
 	env: Record<string, string | undefined> = process.env,
 	post: typeof fetch = fetch,
 ): Promise<{ notified: true } | { notified: false; error: string } | null> {
-	const url = env.LH_SEND_NOTIFY_URL?.trim();
-	if (!url) return null;
-	if (!/^https?:\/\/[^\s]+$/i.test(url)) return { notified: false, error: "LH_SEND_NOTIFY_URL is not a web address" };
-	try {
-		const response = await post(url, {
-			method: "POST",
-			headers: { Title: "Noema", Tags: "framed_picture" },
-			body: waiting === 1 ? "A picture is waiting" : `${waiting} pictures are waiting`,
-			signal: AbortSignal.timeout(NOTIFY_TIMEOUT_MS),
-		});
-		return response.ok ? { notified: true } : { notified: false, error: `the notification service answered ${response.status}` };
-	} catch (error) {
-		return { notified: false, error: (error as Error).name === "TimeoutError" ? "the notification service did not answer in time" : (error as Error).message };
+	const setting = (name: string) => env[name]?.trim() || undefined;
+	const via = setting("LH_SEND_NOTIFY_VIA")?.toLowerCase() ?? (setting("LH_SEND_NOTIFY_URL") ? "ntfy" : undefined);
+	if (!via) return null;
+	const message = waiting === 1 ? "A picture is waiting" : `${waiting} pictures are waiting`;
+	let service: string, url: string, init: RequestInit;
+	if (via === "ntfy") {
+		const topic = setting("LH_SEND_NOTIFY_URL");
+		if (!topic) return { notified: false, error: "LH_SEND_NOTIFY_URL is not set" };
+		if (!/^https?:\/\/[^\s]+$/i.test(topic)) return { notified: false, error: "LH_SEND_NOTIFY_URL is not a web address" };
+		[service, url, init] = ["ntfy", topic, { headers: { Title: "Noema", Tags: "framed_picture" }, body: message }];
+	} else if (via === "pushover") {
+		const token = setting("LH_SEND_PUSHOVER_TOKEN");
+		const user = setting("LH_SEND_PUSHOVER_USER");
+		if (!token || !user) return { notified: false, error: "LH_SEND_PUSHOVER_TOKEN and LH_SEND_PUSHOVER_USER must both be set" };
+		const form = new URLSearchParams({ token, user, title: "Noema", message });
+		const device = setting("LH_SEND_PUSHOVER_DEVICE");
+		if (device) form.set("device", device);
+		[service, url, init] = ["Pushover", PUSHOVER_URL, { body: form }];
+	} else {
+		return { notified: false, error: `LH_SEND_NOTIFY_VIA is "${via}"; it must be ntfy or pushover` };
 	}
+	try {
+		const response = await post(url, { ...init, method: "POST", signal: AbortSignal.timeout(NOTIFY_TIMEOUT_MS) });
+		if (response.ok) return { notified: true };
+		const reason = serviceReason(await response.text().catch(() => ""));
+		return { notified: false, error: `${service} answered ${response.status}${reason ? `: ${reason}` : ""}` };
+	} catch (error) {
+		return { notified: false, error: (error as Error).name === "TimeoutError" ? `${service} did not answer in time` : (error as Error).message };
+	}
+}
+
+/** The reason in a refusal: Pushover's `errors` list or ntfy's `error`. Their
+ *  messages name what was wrong ("device name is not valid for user"), never
+ *  the token, key or topic. Pure. */
+export function serviceReason(body: string): string {
+	try {
+		const parsed = JSON.parse(body) as { errors?: unknown; error?: unknown };
+		if (Array.isArray(parsed.errors)) return parsed.errors.filter((e): e is string => typeof e === "string").join("; ");
+		if (typeof parsed.error === "string") return parsed.error;
+	} catch {}
+	return "";
 }
 
 /** A ZIP of the files, stored as they are (PNG and JPEG are compressed

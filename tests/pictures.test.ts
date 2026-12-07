@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { afterEach, describe, it } from "node:test";
-import { clientAddress, deviceAddresses, deviceLabel, displayPath, isLocalClient, isPictureBytes, notifyDevice, pictureFileName, picturesDir, queuePicture, savePicture, sendTarget, takePictures, waitingPictures, zipStored, TAKEN_KEEP_MS, type RunCommand } from "../src/server/pictures.ts";
+import { clientAddress, deviceAddresses, deviceLabel, displayPath, isLocalClient, isPictureBytes, notifyDevice, pictureFileName, picturesDir, queuePicture, savePicture, sendTarget, serviceReason, takePictures, waitingPictures, zipStored, PUSHOVER_URL, TAKEN_KEEP_MS, type RunCommand } from "../src/server/pictures.ts";
 import { invertPixels } from "../components/artifacts/save-picture.tsx";
 import { DEMO_BRIDGE_SCRIPT, readDemoSnapshot } from "../components/artifacts/demo-card.tsx";
 
@@ -203,11 +203,32 @@ describe("send to iPad", () => {
 			{ url: "https://ntfy.sh/topic", title: "Noema", body: "A picture is waiting" },
 			{ url: "https://ntfy.sh/topic", title: "Noema", body: "3 pictures are waiting" },
 		], "titled Noema, which the iPad's automation filters on");
-		const refused = (async () => new Response("", { status: 429 })) as unknown as typeof fetch;
-		assert.deepEqual(await notifyDevice(1, { LH_SEND_NOTIFY_URL: "https://ntfy.sh/topic" }, refused), { notified: false, error: "the notification service answered 429" });
+		const refused = (async () => new Response(`{"code":42901,"http":429,"error":"limit reached: too many requests"}`, { status: 429 })) as unknown as typeof fetch;
+		assert.deepEqual(await notifyDevice(1, { LH_SEND_NOTIFY_URL: "https://ntfy.sh/topic" }, refused), { notified: false, error: "ntfy answered 429: limit reached: too many requests" });
 		const offline = (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch;
 		assert.deepEqual(await notifyDevice(1, { LH_SEND_NOTIFY_URL: "https://ntfy.sh/topic" }, offline), { notified: false, error: "fetch failed" });
 		assert.deepEqual(await notifyDevice(1, { LH_SEND_NOTIFY_URL: "ntfy.sh topic" }, ok), { notified: false, error: "LH_SEND_NOTIFY_URL is not a web address" });
+		assert.deepEqual(await notifyDevice(1, { LH_SEND_NOTIFY_VIA: "ntfy" }, ok), { notified: false, error: "LH_SEND_NOTIFY_URL is not set" });
+	});
+
+	it("tells the iPad through Pushover when LH_SEND_NOTIFY_VIA picks it, ntfy staying set up", async () => {
+		const posts: Array<{ url: string; form: Record<string, string> }> = [];
+		const ok = (async (url: string, init: RequestInit) => {
+			posts.push({ url, form: Object.fromEntries(init.body as URLSearchParams) });
+			return new Response(`{"status":1,"request":"r1"}`, { status: 200 });
+		}) as typeof fetch;
+		const env = { LH_SEND_NOTIFY_VIA: "pushover", LH_SEND_NOTIFY_URL: "https://ntfy.sh/topic", LH_SEND_PUSHOVER_TOKEN: "app-token", LH_SEND_PUSHOVER_USER: "user-key", LH_SEND_PUSHOVER_DEVICE: "ipad" };
+		assert.deepEqual(await notifyDevice(2, env, ok), { notified: true });
+		assert.deepEqual(await notifyDevice(1, { ...env, LH_SEND_PUSHOVER_DEVICE: "" }, ok), { notified: true });
+		assert.deepEqual(posts, [
+			{ url: PUSHOVER_URL, form: { token: "app-token", user: "user-key", title: "Noema", message: "2 pictures are waiting", device: "ipad" } },
+			{ url: PUSHOVER_URL, form: { token: "app-token", user: "user-key", title: "Noema", message: "A picture is waiting" } },
+		], "only to the iPad when a device is named, else to every device of the account");
+		const refused = (async () => new Response(`{"device":"invalid","errors":["device name is not valid for user"],"status":0,"request":"r2"}`, { status: 400 })) as unknown as typeof fetch;
+		assert.deepEqual(await notifyDevice(1, env, refused), { notified: false, error: "Pushover answered 400: device name is not valid for user" });
+		assert.deepEqual(await notifyDevice(1, { ...env, LH_SEND_PUSHOVER_USER: " " }, ok), { notified: false, error: "LH_SEND_PUSHOVER_TOKEN and LH_SEND_PUSHOVER_USER must both be set" });
+		assert.deepEqual(await notifyDevice(1, { ...env, LH_SEND_NOTIFY_VIA: "Gotify" }, ok), { notified: false, error: `LH_SEND_NOTIFY_VIA is "gotify"; it must be ntfy or pushover` });
+		assert.equal(serviceReason("<html>Bad gateway</html>"), "", "a reason only from the services' own JSON");
 	});
 
 	it("hands the pictures over as a ZIP a Shortcut can open", () => {
