@@ -256,6 +256,11 @@ the document, top bar or sidebar. Plugins may still provide their own bounded
 scrollers; content that fits does not create a second host scrollbar. Page-body
 surfaces are separate overlay siblings, not children of the background scroll viewport.
 
+A view owns the addresses below its own, `/plugins/<plugin id>/<view id>/…`: they open
+the same view. A view with pages of its own can read `location.pathname` when it mounts,
+write an address with `history.pushState`/`replaceState`, and follow Back and Forward
+with a `popstate` listener bound to its mount signal; the host does not remount it.
+
 `ctx.app` exposes `pathname()`, `openSession(id)`, `openHome()`, `openView(id)` and
 `openSettings()`; the latter two target this plugin. It exposes no private React context
 or graph-selection internals.

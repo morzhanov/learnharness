@@ -258,6 +258,9 @@ export interface SessionModelOptions extends SessionModelDeps {
 	initialMessages: LhMessage[];
 	/** Retained, memory-only server failure when reopening a session. */
 	initialError?: string;
+	/** Where answers in progress to this session's plugin problems are kept.
+	 *  A caller that passes the same map again finds them as they were left. */
+	pluginProblemDrafts?: Map<string, PluginProblemDraft>;
 	/** Fires on every state change (the hook re-renders). */
 	onChange?: () => void;
 	/** The reattach settled terminal (turn-settled): no turn running, the
@@ -284,7 +287,7 @@ export class SessionModel {
 	private tail: LhMessage[] = [];
 	private questionDrafts = new Map<string, QuestionDraft>();
 	private pluginQuestionDrafts = new Map<string, PluginQuestionDraft>();
-	private pluginProblemDrafts = new Map<string, PluginProblemDraft>();
+	private readonly pluginProblemDrafts: Map<string, PluginProblemDraft>;
 	private pluginProblemAvailability?: PluginProblemAvailability;
 	private reconciliationValue: SessionState["reconciliation"] = "ready";
 	private pluginQuestionAvailability?: PluginQuestionAvailability;
@@ -335,6 +338,7 @@ export class SessionModel {
 
 	constructor(opts: SessionModelOptions) {
 		this.chatId = opts.chatId;
+		this.pluginProblemDrafts = opts.pluginProblemDrafts ?? new Map();
 		this.base = copyImmutableData(opts.initialMessages);
 		this.tail = copyImmutableData(this.tail);
 		if (pluginQuestionCallsOf(this.base).some(call => call.status === "answerable" || call.status === "unreadable")) { this.reconciliationValue = "syncing"; this.readyRef = false; }

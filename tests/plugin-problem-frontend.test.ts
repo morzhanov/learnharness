@@ -45,3 +45,14 @@ test("server-read availability gates practice sends, and active draft identity s
   assert.equal(await model.send(input), false); assert.equal(posts, 1); assert.equal(model.pluginProblemDraft(snapshot), draft);
   assert.equal(draft.thinking, "trace"); assert.deepEqual(draft.submission, { status: "ready", value: "draft code" });
 });
+
+test("an answer in progress is kept for the next model of the session given the same drafts, until its problem is over", () => {
+  const pluginProblemDrafts = new Map();
+  const open = () => new SessionModel({ chatId: "chat", initialMessages: messages, pluginProblemDrafts });
+  open().pluginProblemDraft(snapshot).thinking = "trace";
+  const back = open();
+  assert.equal(back.pluginProblemDraft(snapshot).thinking, "trace");
+  back.setMessages(messages); assert.equal(back.pluginProblemDraft(snapshot).thinking, "trace");
+  back.setMessages([]); assert.equal(pluginProblemDrafts.size, 0);
+  assert.equal(new SessionModel({ chatId: "chat", initialMessages: messages }).pluginProblemDraft(snapshot).thinking, "");
+});

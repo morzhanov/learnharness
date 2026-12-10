@@ -19,11 +19,13 @@ export function PluginViewScreen({ pluginId, viewId }: { pluginId: string; viewI
 	const pathname = usePathname();
 	const bodyRef = useRef<HTMLDivElement>(null);
 	const viewPath = `/plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(viewId)}`;
-	const surfaceTarget = usePageSurfaceBoundary({ active: pathname === viewPath, viewKey: viewPath, bodyRef });
+	// The view's own pages, which it keeps in the address below its own, are the view too.
+	const here = pathname === viewPath || !!pathname?.startsWith(`${viewPath}/`);
+	const surfaceTarget = usePageSurfaceBoundary({ active: here, viewKey: viewPath, bodyRef });
 	const plugin = snapshot.plugins.find(item => item.info.id === pluginId);
 	const view = plugin?.views.find(item => item.id === viewId);
 	const loading = snapshot.loading || plugin?.phase === "loading";
-	usePluginShortcutPage(viewPath, () => view && plugin?.info.enabled && pathname === viewPath
+	usePluginShortcutPage(here ? pathname : viewPath, () => view && plugin?.info.enabled && here
 		? { surface: "plugin-view", pluginId, viewId } : undefined);
 	const unavailable = !plugin ? "Plugin is not installed." : !plugin.info.enabled ? "This plugin is disabled." : "This plugin view is not available.";
 	return <div className="flex h-dvh min-w-0 flex-col">

@@ -173,6 +173,16 @@ it("page boundary expires on exact-path mismatch without disposing preserved plu
 	assert.notEqual(current.target, old.target);
 }));
 
+it("a plugin view's own pages, at addresses below its own, are the same page", async () => withPage(pages[3]!, async f => {
+	const boundary = findCurrentSurfaceBoundary(f.document); assert.ok(boundary);
+	const input = f.document.querySelector<HTMLInputElement>("[data-page-plugin-input]")!;
+	await f.render("/plugins/fixture/overview/shelf/a%20book");
+	assert.equal(findCurrentSurfaceBoundary(f.document), boundary);
+	assert.equal(f.document.querySelector("[data-page-plugin-input]"), input);
+	await f.render("/plugins/fixture/overview-of-something");
+	assert.equal(findCurrentSurfaceBoundary(f.document), undefined, "another view whose id begins the same is not");
+}));
+
 it("unregistering an active plugin view keeps its replacement unavailable branch covered by the activation-owned surface", async () => withPage(pages[3]!, async f => {
 	const input = f.document.querySelector<HTMLInputElement>("[data-page-plugin-input]")!;
 	input.value = "Keep until actual unregistration";

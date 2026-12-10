@@ -16,7 +16,17 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import type { ChatInput, LhMessage, QuestionAnswerData } from "@/src/core";
-import { SessionModel, type SessionState } from "@/components/session-core";
+import { SessionModel, type PluginProblemDraft, type SessionState } from "@/components/session-core";
+
+/** Answers in progress to plugin problems, by session, for as long as the
+ *  window: a session left to look something up is come back to as it was. */
+const problemDrafts = new Map<string, Map<string, PluginProblemDraft>>();
+function problemDraftsOf(chatId: string): Map<string, PluginProblemDraft> | undefined {
+	if (typeof window === "undefined") return undefined; // never shared between requests
+	let drafts = problemDrafts.get(chatId);
+	if (!drafts) problemDrafts.set(chatId, drafts = new Map());
+	return drafts;
+}
 
 export interface UseChatSessionOptions {
 	chatId: string;
@@ -33,7 +43,7 @@ export function useChatSession({ chatId, initialMessages, initialError, initiall
 	// re-render. The ref pattern keeps it stable across renders.
 	const modelRef = useRef<SessionModel | null>(null);
 	if (modelRef.current === null) {
-		modelRef.current = new SessionModel({ chatId, initialMessages, initialError });
+		modelRef.current = new SessionModel({ chatId, initialMessages, initialError, pluginProblemDrafts: problemDraftsOf(chatId) });
 	}
 	const model = modelRef.current;
 	// The render VERSION — bumped by every model change, so the state memo
