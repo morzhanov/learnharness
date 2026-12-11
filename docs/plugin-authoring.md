@@ -86,6 +86,7 @@ a plugin.
 | Add instructions or tools to existing agents | `registerInstructions`, `registerTools` below |
 | Custom teaching question and editor | `registerQuestionType` + `registerQuestionRenderer`; [question contract](plugin-question-contract.md) |
 | Custom practice problem and editor | `registerProblemType` + `registerProblemRenderer`; [problem contract](plugin-problem-contract.md) |
+| Show something between two problems of a practice session | `registerPracticePanel` below (Noema fork) |
 | Transform learner input or attach images | `registerSubmissionInterceptor`; [session extensions](plugin-session-extension-contract.md) |
 | Cover the current page body | `ctx.ui.openSurface`; [surface contract](plugin-session-extension-contract.md#8-public-surface-contract) |
 | Render code fences or tool results | `registerCodeBlock`, `registerToolRenderer` below |
@@ -581,6 +582,10 @@ These extension points share native host lifecycles; they are not generic form A
   validate → optional `processSubmission` → save → continue. Processing supplies
   observations; only the model's existing `conclude` assesses/closes the problem.
   Native/plugin poses share one active-problem gate. [Problem contract](plugin-problem-contract.md).
+- **Between problems (Noema fork):** `registerPracticePanel` mounts a panel above the
+  composer once a problem is concluded and its turn has ended, where the learner
+  chooses whether to take the next one; the next turn unmounts it. An empty panel
+  takes no room.
 - **Input preparation:** `registerSubmissionInterceptor` captures the ordered hook set
   per attempt, can transform learner fields/attach native images, and fails closed while
   retaining drafts. `hasPendingInput` is synchronous/side-effect-free;

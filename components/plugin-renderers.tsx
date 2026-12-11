@@ -3,7 +3,7 @@
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { QUESTION_TOOLS, type ArtifactPartProps, type LhViewPart, type PluginCodeBlockProps, type PluginToolRenderProps } from "@/src/core";
 import { usePlugins } from "@/components/plugins";
-import { type CodeBlockRegistration, type ToolRendererRegistration, type PluginMount } from "@/components/plugin-manager";
+import { type CodeBlockRegistration, type PracticePanelRegistration, type ToolRendererRegistration, type PluginMount } from "@/components/plugin-manager";
 import { artifactRenderers } from "@/components/artifacts";
 import { LiveToolCard } from "@/components/artifacts/live-tool-card";
 import { ToolCallCard } from "@/components/artifacts/tool-call-card";
@@ -96,6 +96,28 @@ export function PluginToolRenderer({ part, fallback: suppliedFallback }: { part:
 		: <ToolCallCard part={toolFallbackPart(part)} />);
 	if (!registration || !isToolState(part.state)) return fallback;
 	return <RendererMount registration={registration} mount={mount} label={`Plugin tool (${toolName})`} fallback={fallback} />;
+}
+
+function PracticePanelMount({ registration, sessionId }: { registration: PracticePanelRegistration; sessionId: string }) {
+	const { manager } = usePlugins();
+	const container = useRef<HTMLDivElement>(null);
+	const [error, setError] = useState<string>();
+	useEffect(() => {
+		if (!manager || !container.current) return;
+		setError(undefined);
+		return manager.mount(registration.pluginId, (child, signal) => registration.renderer.mount(child, { sessionId, signal }), container.current, setError);
+	}, [manager, registration, sessionId]);
+	return <>
+		{error && <p role="alert" className="mb-2 text-xs text-destructive">{error}</p>}
+		<div ref={container} data-plugin-practice-panel={`${registration.pluginId}/${registration.renderer.id}`} />
+	</>;
+}
+
+/** What plugins show between two problems of a practice session. The caller
+ * renders it only during that pause, so each pause mounts the panels anew. */
+export function PluginPracticePanels({ sessionId }: { sessionId: string }) {
+	const { snapshot } = usePlugins();
+	return snapshot.practicePanels?.map(registration => <PracticePanelMount key={`${registration.pluginId}/${registration.renderer.id}`} registration={registration} sessionId={sessionId} />) ?? null;
 }
 
 function isToolState(state: unknown): state is PluginToolRenderProps["state"] {

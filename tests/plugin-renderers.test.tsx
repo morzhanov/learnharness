@@ -9,7 +9,7 @@ import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.share
 import { parseHTML } from "linkedom";
 import { PluginsProvider, createPluginWindowOwner } from "../components/plugins.tsx";
 import { ServerEventsProvider, type NotifySource } from "../components/server-events.tsx";
-import { PluginCodeBlock, ToolPartRenderer, reservedToolRendererNames } from "../components/plugin-renderers.tsx";
+import { PluginCodeBlock, PluginPracticePanels, ToolPartRenderer, reservedToolRendererNames } from "../components/plugin-renderers.tsx";
 import { MessageResponse } from "../components/ai-elements/message.tsx";
 import { PluginWorkerCard } from "../components/artifacts/plugin-worker-card.tsx";
 import { SubagentSteerCard } from "../components/artifacts/steer-card.tsx";
@@ -69,6 +69,39 @@ async function harness(frontend: PluginFrontendModule, { reserved = true } = {})
 function nativePart(overrides: Partial<LhViewPart> = {}): LhViewPart {
 	return { type: "tool-custom_tool", toolCallId: "call-1", state: "output-available", input: { subject: "fixture" }, ...overrides };
 }
+
+describe("practice panels", () => {
+	it("are mounted for the session at each pause, and go with the pause, the registration or a failure", async () => {
+		const mounts: Array<{ sessionId: string; signal: AbortSignal }> = [];
+		let unregister!: () => void, cleaned = 0;
+		const refused: string[] = [];
+		const h = await harness({ activate(ctx) {
+			unregister = ctx.registerPracticePanel({ id: "standing", mount(container, pause) {
+				mounts.push(pause); container.textContent = `Standing of ${pause.sessionId}`;
+				return () => { cleaned++; };
+			} });
+			ctx.registerPracticePanel({ id: "broken", mount() { throw new Error("No standing today"); } });
+			for (const bad of [null, { id: "two words", mount() {} }, { id: "mountless" }, { id: "standing", mount() {} }]) {
+				try { ctx.registerPracticePanel(bad as Parameters<PluginFrontendContext["registerPracticePanel"]>[0]); } catch (error) { refused.push((error as Error).message); }
+			}
+		} });
+		try {
+			await h.render(<PluginPracticePanels sessionId="chat_1" />);
+			assert.deepEqual(refused, ["Invalid practice panel id", "Invalid practice panel id", "Invalid practice panel mount", "Duplicate practice panel: standing"]);
+			assert.equal(document.querySelector('[data-plugin-practice-panel="render-proof/standing"]')?.textContent, "Standing of chat_1");
+			assert.equal(document.querySelector('[role="alert"]')?.textContent, "No standing today");
+			assert.deepEqual(mounts.map(({ sessionId, signal }) => [sessionId, signal.aborted]), [["chat_1", false]]);
+
+			await h.render(<div>The next problem</div>);
+			assert.equal(mounts[0]!.signal.aborted, true); assert.equal(cleaned, 1);
+			await h.render(<PluginPracticePanels sessionId="chat_1" />);
+			assert.equal(mounts.length, 2);
+			await act(async () => { unregister(); await tick(); });
+			assert.equal(mounts[1]!.signal.aborted, true); assert.equal(cleaned, 2);
+			assert.equal(document.querySelector('[data-plugin-practice-panel="render-proof/standing"]'), null);
+		} finally { await h.close(); }
+	});
+});
 
 describe("shared Markdown renderer dispatch", () => {
 	it("MessageResponse fences pass source/meta/incomplete, and updates get fresh aborted mount signals", async () => {

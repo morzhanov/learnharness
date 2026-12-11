@@ -1,6 +1,6 @@
 import type {
 	PluginAction, PluginCleanup, PluginFrontendContext, PluginFrontendModule, PluginInfo,
-	PluginNotification, PluginView, ServerEvent, PluginCodeBlockRenderer, PluginToolRenderer,
+	PluginNotification, PluginView, ServerEvent, PluginCodeBlockRenderer, PluginToolRenderer, PluginPracticePanel,
 	PluginActionContext, PluginActionPlacement, PluginSettingsRegistration, PluginPageActionContext, PluginActionShortcut,
 } from "@/src/core";
 
@@ -16,6 +16,7 @@ export type CodeBlockRegistration = PluginRendererRegistration<PluginCodeBlockRe
 export type ToolRendererRegistration = PluginRendererRegistration<PluginToolRenderer>;
 export type QuestionRendererRegistration = PluginRendererRegistration<import("@/src/core").PluginQuestionRenderer>;
 export type ProblemRendererRegistration = PluginRendererRegistration<import("@/src/core").PluginProblemRenderer>;
+export type PracticePanelRegistration = PluginRendererRegistration<PluginPracticePanel>;
 export interface FrontendPlugin {
 	info: PluginInfo;
 	phase: "disabled" | "loading" | "active" | "error";
@@ -34,6 +35,7 @@ export interface PluginSnapshot {
 	readonly toolRenderers: readonly ToolRendererRegistration[];
 	readonly questionRenderers?: readonly QuestionRendererRegistration[];
 	readonly problemRenderers?: readonly ProblemRendererRegistration[];
+	readonly practicePanels?: readonly PracticePanelRegistration[];
 	directory: string;
 	conflicts: readonly { id: string; error: string }[];
 	loading: boolean;
@@ -58,6 +60,7 @@ interface Lifecycle {
 	toolRenderers: Map<string, ToolRendererRegistration>;
 	questionRenderers: Map<string, QuestionRendererRegistration>;
 	problemRenderers: Map<string, ProblemRendererRegistration>;
+	practicePanels: Map<string, PracticePanelRegistration>;
 	submissionInterceptors: Map<string, SubmissionInterceptorRegistration>;
 	settings?: PluginSettingsRegistration;
 	notifications: Set<(event: PluginNotification) => void>;
@@ -145,6 +148,7 @@ export class PluginFrontendManager {
 			toolRenderers: Object.freeze([...this.lives.values()].flatMap(life => [...life.toolRenderers.values()])),
 			questionRenderers: Object.freeze([...this.lives.values()].flatMap(life => [...life.questionRenderers.values()])),
 			problemRenderers: Object.freeze([...this.lives.values()].flatMap(life => [...life.problemRenderers.values()])),
+			practicePanels: Object.freeze([...this.lives.values()].flatMap(life => [...life.practicePanels.values()])),
 			plugins: this.infos.map(info => {
 			const life = this.lives.get(info.id);
 			return {
@@ -202,7 +206,7 @@ export class PluginFrontendManager {
 		if (life.teardown) return life.teardown;
 		life.controller.abort();
 		life.views.clear(); life.actions.clear(); life.placements.clear(); life.actionBusy.clear(); life.settings = undefined;
-		life.codeBlocks.clear(); life.toolRenderers.clear(); life.questionRenderers.clear(); life.problemRenderers.clear(); life.submissionInterceptors.clear();
+		life.codeBlocks.clear(); life.toolRenderers.clear(); life.questionRenderers.clear(); life.problemRenderers.clear(); life.practicePanels.clear(); life.submissionInterceptors.clear();
 		life.notifications.clear(); life.events.clear(); life.resyncs.clear();
 		const cleanups = [...life.cleanups].reverse();
 		life.cleanups.clear();
@@ -252,7 +256,7 @@ export class PluginFrontendManager {
 			const life: Lifecycle = {
 				id: info.id, revision: info.revision, controller: new AbortController(), cleanups: new Set(),
 				activation: Promise.resolve(), tasks: new Set(),
-				views: new Map(), actions: new Map(), shortcuts: new Map(), placements: new Map(), actionBusy: new Set(), codeBlocks: new Map(), toolRenderers: new Map(), questionRenderers: new Map(), problemRenderers: new Map(), submissionInterceptors: new Map(),
+				views: new Map(), actions: new Map(), shortcuts: new Map(), placements: new Map(), actionBusy: new Set(), codeBlocks: new Map(), toolRenderers: new Map(), questionRenderers: new Map(), problemRenderers: new Map(), practicePanels: new Map(), submissionInterceptors: new Map(),
 				notifications: new Set(), events: new Set(), resyncs: new Set(), phase: "loading",
 			};
 			this.cleanupErrors.delete(info.id);
@@ -429,6 +433,15 @@ export class PluginFrontendManager {
 				const registration = Object.freeze({ pluginId: life.id, renderer: owned });
 				life.problemRenderers.set(owned.id, registration); this.publish();
 				return () => { if (life.problemRenderers.get(owned.id) === registration) { life.problemRenderers.delete(owned.id); this.publish(); } };
+			},
+			registerPracticePanel: panel => {
+				if (!this.current(life)) return () => {};
+				if (!panel || typeof panel.id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(panel.id)) rejectRenderer("Invalid practice panel id");
+				if (typeof panel.mount !== "function") rejectRenderer("Invalid practice panel mount");
+				if (life.practicePanels.has(panel.id)) rejectRenderer(`Duplicate practice panel: ${panel.id}`);
+				const registration: PracticePanelRegistration = Object.freeze({ pluginId: life.id, renderer: Object.freeze({ id: panel.id, mount: panel.mount.bind(panel) }) });
+				life.practicePanels.set(panel.id, registration); this.publish();
+				return () => { if (life.practicePanels.get(panel.id) === registration) { life.practicePanels.delete(panel.id); this.publish(); } };
 			},
 			registerSettings,
 			call: async <T>(operation: string, input?: unknown) => {

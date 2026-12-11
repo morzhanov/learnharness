@@ -271,6 +271,16 @@ export interface PluginToolRenderer {
 	 * Presentation alone does not create pending learner input or run a tool. */
 	mount(container: HTMLElement, tool: PluginToolRenderProps): void | PluginCleanup | Promise<void | PluginCleanup>;
 }
+/** A panel between two problems of a practice session (Noema fork). */
+export interface PluginPracticePanel {
+	/** Unique within the plugin. */
+	id: string;
+	/** Render above the composer, where the learner chooses whether to go on. Mounted
+	 * anew each time a problem has been concluded and the turn has ended; unmounted
+	 * (pause.signal aborts) when the next turn starts. Takes no room until something
+	 * is put in it; what it shows leaves its own space below. */
+	mount(container: HTMLElement, pause: { sessionId: string; signal: AbortSignal }): void | PluginCleanup | Promise<void | PluginCleanup>;
+}
 /** Frontend activation scope, once per enabled plugin per window. Registrations,
  * subscriptions and UI expire with this activation; backend work is server-owned. */
 export interface PluginFrontendContext {
@@ -325,6 +335,9 @@ export interface PluginFrontendContext {
 	 * versions. Invalid/duplicate registrations throw. Returns unregister; does not
 	 * pose, process or conclude a problem by rendering it. */
 	registerProblemRenderer(renderer: PluginProblemRenderer): () => void;
+	/** Register a panel for the pause between a practice session's problems (Noema
+	 * fork). Invalid/duplicate registrations throw. Returns unregister. */
+	registerPracticePanel(panel: PluginPracticePanel): () => void;
 	/** Invoke this plugin's named backend operation with JSON-compatible input and
 	 * resolve its result. Rejects on serialization, transport, backend or activation
 	 * failure. T is a caller annotation, not runtime validation; no caller signal or

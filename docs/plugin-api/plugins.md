@@ -25,6 +25,7 @@
 - [PluginManifest](#pluginmanifest)
 - [PluginNotification](#pluginnotification)
 - [PluginPageActionContext](#pluginpageactioncontext)
+- [PluginPracticePanel](#pluginpracticepanel)
 - [PluginSettingsRegistration](#pluginsettingsregistration)
 - [PluginToolContext](#plugintoolcontext)
 - [PluginToolRenderer](#plugintoolrenderer)
@@ -678,6 +679,7 @@ export interface PluginFrontendContext {
     registerToolRenderer(renderer: PluginToolRenderer): () => void;
     registerQuestionRenderer(renderer: PluginQuestionRenderer): () => void;
     registerProblemRenderer(renderer: PluginProblemRenderer): () => void;
+    registerPracticePanel(panel: PluginPracticePanel): () => void;
     call<T = unknown>(operation: string, input?: unknown): Promise<T>;
     readonly documents: {
         toMarkdown(file: File, options?: {
@@ -701,7 +703,7 @@ export interface PluginFrontendContext {
 }
 ```
 
-**Related types:** [PluginAction](plugins.md#pluginaction), [PluginActionPlacement](plugins.md#pluginactionplacement), [PluginCleanup](plugins.md#plugincleanup), [PluginCodeBlockRenderer](plugins.md#plugincodeblockrenderer), [PluginManifest](plugins.md#pluginmanifest), [PluginNotification](plugins.md#pluginnotification), [PluginProblemRenderer](plugin-problems.md#pluginproblemrenderer), [PluginQuestionRenderer](plugin-questions.md#pluginquestionrenderer), [PluginSettingsRegistration](plugins.md#pluginsettingsregistration), [PluginSettingsSchema](plugin-ui.md#pluginsettingsschema), [PluginSubmissionInterceptor](plugin-submissions.md#pluginsubmissioninterceptor), [PluginToolRenderer](plugins.md#plugintoolrenderer), [PluginUi](plugin-ui.md#pluginui), [PluginView](plugins.md#pluginview), [PluginWidgetHandle](plugin-ui.md#pluginwidgethandle), [ServerEvent](events.md#serverevent).
+**Related types:** [PluginAction](plugins.md#pluginaction), [PluginActionPlacement](plugins.md#pluginactionplacement), [PluginCleanup](plugins.md#plugincleanup), [PluginCodeBlockRenderer](plugins.md#plugincodeblockrenderer), [PluginManifest](plugins.md#pluginmanifest), [PluginNotification](plugins.md#pluginnotification), [PluginPracticePanel](plugins.md#pluginpracticepanel), [PluginProblemRenderer](plugin-problems.md#pluginproblemrenderer), [PluginQuestionRenderer](plugin-questions.md#pluginquestionrenderer), [PluginSettingsRegistration](plugins.md#pluginsettingsregistration), [PluginSettingsSchema](plugin-ui.md#pluginsettingsschema), [PluginSubmissionInterceptor](plugin-submissions.md#pluginsubmissioninterceptor), [PluginToolRenderer](plugins.md#plugintoolrenderer), [PluginUi](plugin-ui.md#pluginui), [PluginView](plugins.md#pluginview), [PluginWidgetHandle](plugin-ui.md#pluginwidgethandle), [ServerEvent](events.md#serverevent).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -720,6 +722,7 @@ export interface PluginFrontendContext {
 - [registerToolRenderer](#pluginfrontendcontext-registertoolrenderer)
 - [registerQuestionRenderer](#pluginfrontendcontext-registerquestionrenderer)
 - [registerProblemRenderer](#pluginfrontendcontext-registerproblemrenderer)
+- [registerPracticePanel](#pluginfrontendcontext-registerpracticepanel)
 - [call](#pluginfrontendcontext-call)
 - [documents](#pluginfrontendcontext-documents)
 - [documents.toMarkdown](#pluginfrontendcontext-documentstomarkdown)
@@ -954,6 +957,21 @@ registerProblemRenderer(renderer: PluginProblemRenderer): () => void;
 | Parameter | Type |
 | --- | --- |
 | `renderer` | `PluginProblemRenderer` |
+
+**Returns:** `() => void`.
+
+### PluginFrontendContext registerPracticePanel
+
+Register a panel for the pause between a practice session's problems (Noema
+fork). Invalid/duplicate registrations throw. Returns unregister.
+
+```ts
+registerPracticePanel(panel: PluginPracticePanel): () => void;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `panel` | `PluginPracticePanel` |
 
 **Returns:** `() => void`.
 
@@ -1797,6 +1815,58 @@ viewId: string;
 ```ts
 pathname: string;
 ```
+
+## PluginPracticePanel
+
+Public SDK type, exported as `PluginPracticePanel`. Import with `import type`; the SDK has no runtime exports.
+
+A panel between two problems of a practice session (Noema fork).
+
+```ts
+export interface PluginPracticePanel {
+    id: string;
+    mount(container: HTMLElement, pause: {
+        sessionId: string;
+        signal: AbortSignal;
+    }): void | PluginCleanup | Promise<void | PluginCleanup>;
+}
+```
+
+**Related types:** [PluginCleanup](plugins.md#plugincleanup).
+
+**Member index** (including nested object members; inherited members are defined in the linked base types):
+
+- [id](#pluginpracticepanel-id)
+- [mount](#pluginpracticepanel-mount)
+
+### PluginPracticePanel id
+
+Unique within the plugin.
+
+```ts
+id: string;
+```
+
+### PluginPracticePanel mount
+
+Render above the composer, where the learner chooses whether to go on. Mounted
+anew each time a problem has been concluded and the turn has ended; unmounted
+(pause.signal aborts) when the next turn starts. Takes no room until something
+is put in it; what it shows leaves its own space below.
+
+```ts
+mount(container: HTMLElement, pause: {
+    sessionId: string;
+    signal: AbortSignal;
+}): void | PluginCleanup | Promise<void | PluginCleanup>;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `container` | `HTMLElement` |
+| `pause` | `{         sessionId: string;         signal: AbortSignal;     }` |
+
+**Returns:** `void \| PluginCleanup \| Promise<void \| PluginCleanup>`.
 
 ## PluginSettingsRegistration
 
