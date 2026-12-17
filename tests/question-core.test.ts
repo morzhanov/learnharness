@@ -464,6 +464,19 @@ describe("buildAnswer", () => {
 		assert.deepEqual(ad.answers, []);
 	});
 
+	// Skip (owner, 2026-12-17): a teach-phase question skipped to go on
+	// with the teaching is no verdict: no selection, no grade, no confidence.
+	it("a skip records no answer, no verdict and no confidence, and tells the model only that", () => {
+		const ad = buildAnswer(quizData(), { skipped: true, values: ["mercury"], dontKnow: true, confidence: 90, thinking: " later " });
+		assert.equal(ad.skipped, true);
+		assert.equal(ad.dontKnow, false);
+		assert.deepEqual(ad.answers, []);
+		assert.equal(ad.correct, undefined);
+		assert.equal(ad.confidence, undefined);
+		assert.deepEqual(ad.correctIndices, [1], "the card still shows the answer");
+		assert.deepEqual(compactAnswerForModel(ad), { kind: "quiz", skipped: true, thinking: "later" });
+	});
+
 	it("keeps the note only when non-empty", () => {
 		assert.equal(buildAnswer(quizData(), { values: ["mercury"], thinking: "  " }).thinking, undefined);
 		assert.equal(buildAnswer(quizData(), { values: ["mercury"], thinking: " x " }).thinking, "x");

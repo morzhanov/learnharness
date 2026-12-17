@@ -741,7 +741,7 @@ export function Chat({
 		void runSubmission(target, () => {
 			const raw = capture();
 			saveQuestionDraft(original.key, { readingThinking: readingThinkingRef.current });
-			return { type: "answer", answer: {
+			return { type: "answer", answer: raw.skipped ? { skipped: true, images: [] } : {
 				...(raw.dontKnow !== undefined ? { dontKnow: raw.dontKnow } : {}), ...(raw.values !== undefined ? { values: raw.values } : {}),
 				...(raw.other !== undefined ? { other: raw.other } : {}), ...(raw.text !== undefined ? { text: raw.text } : {}),
 				...(raw.confidence !== undefined ? { confidence: raw.confidence } : {}), images: [],

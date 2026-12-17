@@ -31,6 +31,8 @@ export interface PluginProblemSubmissionImages {
 }
 export interface PluginBuiltinSubmissionAnswer {
 	readonly dontKnow?: boolean;
+	/** A teach-phase quiz skipped with the dock's Skip: no selection, no confidence. */
+	readonly skipped?: boolean;
 	readonly values?: readonly string[];
 	readonly other?: string;
 	readonly text?: string;
@@ -139,8 +141,8 @@ export function preparePluginProblemSubmissionImages(value: unknown): PluginProb
 }
 function builtinAnswer(value: unknown): PluginBuiltinSubmissionAnswer {
 	const item = object(value);
-	keys(item, ["dontKnow", "values", "other", "text", "confidence", "images"], ["images"]);
-	if (Object.hasOwn(item, "dontKnow") && typeof item.dontKnow !== "boolean") throw new Error("dontKnow must be boolean");
+	keys(item, ["dontKnow", "skipped", "values", "other", "text", "confidence", "images"], ["images"]);
+	for (const key of ["dontKnow", "skipped"] as const) if (Object.hasOwn(item, key) && typeof item[key] !== "boolean") throw new Error(`${key} must be boolean`);
 	if (Object.hasOwn(item, "values") && (!Array.isArray(item.values) || item.values.some(value => typeof value !== "string"))) throw new Error("Answer values must be strings");
 	for (const key of ["other", "text"] as const) if (Object.hasOwn(item, key) && typeof item[key] !== "string") throw new Error(`Answer ${key} must be a string`);
 	if (Object.hasOwn(item, "confidence") && (typeof item.confidence !== "number" || !Number.isFinite(item.confidence))) throw new Error("Answer confidence must be finite");
@@ -173,6 +175,12 @@ export function validatePluginBuiltinSubmissionAnswer(question: QuestionData, an
 	const values = raw.values ?? [], other = raw.other?.trim() ?? "", text = raw.text?.trim() ?? "";
 	if (new Set(values).size !== values.length || values.some(value => !question.options.some(option => option.value === value))) throw new Error("Answer contains duplicate or unknown option values");
 	if (raw.confidence !== undefined && question.kind !== "quiz") throw new Error("Confidence is only applicable to quiz answers");
+	if (raw.skipped) {
+		// A skip carries nothing but itself; buildAnswer records it ungraded.
+		if (question.kind !== "quiz") throw new Error("Only a quiz question can be skipped");
+		if (values.length || other || text || raw.dontKnow || raw.confidence !== undefined || raw.images.length) throw new Error("A skipped question carries no answer");
+		return { skipped: true };
+	}
 	if (question.mode === "text") {
 		if (values.length || other || raw.dontKnow === true) throw new Error("Selection fields are not applicable to text answers");
 		if (!text && !raw.images.length) throw new Error("Answer text or answer images are required");

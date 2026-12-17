@@ -473,6 +473,12 @@ export interface QuestionAnswerData {
 	committed?: string; // explain only (rendering): the model's committed answer
 	explanation?: string; // quiz only (rendering)
 	dismissed?: boolean;
+	/** quiz only, teach phase: the learner skipped the question with the
+	 *  dock's Skip, to go on with the teaching. Unlike a dismissal it is
+	 *  sent as an answer and wakes the teacher; it is neither right nor
+	 *  wrong (no `correct`, no confidence), and the card still shows the
+	 *  answer. */
+	skipped?: boolean;
 	answeredAt: string;
 }
 
@@ -489,6 +495,7 @@ export interface ClientQuestion {
 /** What the server passes to the bridge when the learner answers. */
 export interface AnswerRequest {
 	dontKnow?: boolean;
+	skipped?: boolean; // quiz only: skipped, with no selection (the dock's Skip)
 	values?: string[]; // option values
 	other?: string; // ask "Other"
 	text?: string; // ask text-mode
@@ -751,14 +758,15 @@ export function buildAnswer(qd: QuestionData, req: AnswerRequest, tool?: string)
 		questionText: qd.question,
 		options: qd.options.map((o, i) => ({ index: i + 1, label: o.label })),
 		...(qd.optionOrder ? { optionOrder: qd.optionOrder } : {}),
-		dontKnow: req.dontKnow === true,
+		dontKnow: req.dontKnow === true && req.skipped !== true,
+		...(req.skipped === true ? { skipped: true } : {}),
 		answers: [],
 		thinking: req.thinking?.trim() || undefined,
 		readingThinking: req.readingThinking?.trim() || undefined,
 		answeredAt: new Date().toISOString(),
 	};
 	// resolve selected option values → OptionAnswer (in display order)
-	if (req.values && req.values.length > 0) {
+	if (!base.skipped && req.values && req.values.length > 0) {
 		const byValue = new Map(qd.options.map((o, i) => [o.value, { ...o, index: i + 1 }]));
 		for (const v of req.values) {
 			const opt = byValue.get(v);
@@ -767,17 +775,18 @@ export function buildAnswer(qd: QuestionData, req: AnswerRequest, tool?: string)
 		}
 		base.answers.sort((a, b) => a.index - b.index);
 	}
-	if (req.other?.trim()) base.other = req.other.trim();
-	if (req.text?.trim()) base.text = req.text.trim();
+	if (!base.skipped && req.other?.trim()) base.other = req.other.trim();
+	if (!base.skipped && req.text?.trim()) base.text = req.text.trim();
 
 	if (qd.kind === "quiz") {
 		base.correctIndices = qd.correctIndices ?? [];
 		base.explanation = qd.explanation;
-		base.correct = base.dontKnow ? false : isCorrect(base.answers.map((a) => a.index), qd.correctIndices ?? []);
+		// A skip is no verdict: the card shows the answer, nothing is graded.
+		if (!base.skipped) base.correct = base.dontKnow ? false : isCorrect(base.answers.map((a) => a.index), qd.correctIndices ?? []);
 		// The confidence slider rides on real quiz answers only — never on
 		// "I don't know" (no answer, no probability). Clamped defensively;
 		// the dock snaps to the grid, the record accepts any integer.
-		if (!base.dontKnow && req.confidence !== undefined) {
+		if (!base.dontKnow && !base.skipped && req.confidence !== undefined) {
 			base.confidence = Math.max(0, Math.min(100, Math.round(req.confidence)));
 		}
 	}
@@ -818,6 +827,7 @@ export function dismissedAnswer(kind: QuestionKind, questionText: string): Quest
 export function compactAnswerForModel(ad: QuestionAnswerData): Record<string, unknown> {
 	if (ad.dismissed) return { kind: ad.kind, dismissed: true };
 	const out: Record<string, unknown> = { kind: ad.kind };
+	if (ad.skipped) out.skipped = true;
 	if (ad.dontKnow) out.dontKnow = true;
 	// Array.isArray: the seam is called with `unknown` answers (test
 	// fixtures, foreign records) — degrade to omission, never crash.
@@ -832,7 +842,7 @@ export function compactAnswerForModel(ad: QuestionAnswerData): Record<string, un
 	// The verdict + stated confidence are the learner's PERFORMANCE — new
 	// information the model needs for its next move. (dontKnow implies
 	// incorrect and carries no confidence: both stay implicit.)
-	if (ad.correct !== undefined && !ad.dontKnow) out.correct = ad.correct;
+	if (ad.correct !== undefined && !ad.dontKnow && !ad.skipped) out.correct = ad.correct;
 	if (ad.confidence !== undefined) out.confidence = ad.confidence;
 	// Two DISTINCT thinking channels, clearly keyed so the model never
 	// conflates them (owner 2026-10-03): reasoning on the question vs

@@ -90,6 +90,14 @@ describe("raw builtin answer validation uses existing grader", () => {
 	it("rejects duplicate/unknown values, cardinality, incompatible fields and missing selection even with images", () => {
 		for (const invalid of [{ values: ["a", "a"] }, { values: ["missing"] }, { values: ["a", "b"] }, { values: ["a"], dontKnow: true }, { other: "other" }, { text: "answer" }, { images: [image] }, { values: ["a"], confidence: NaN }]) assert.throws(() => validatePluginBuiltinSubmissionAnswer(question, answer(invalid)));
 	});
+	it("a skip passes on its own and only on a quiz", () => {
+		assert.deepEqual(validatePluginBuiltinSubmissionAnswer(question, answer({ skipped: true })), { skipped: true });
+		assert.equal(buildAnswer(question, validatePluginBuiltinSubmissionAnswer(question, answer({ skipped: true }))).skipped, true);
+		for (const invalid of [{ skipped: true, values: ["a"] }, { skipped: true, dontKnow: true }, { skipped: true, confidence: 50 }, { skipped: true, images: [image] }]) assert.throws(() => validatePluginBuiltinSubmissionAnswer(question, answer(invalid)));
+		assert.throws(() => validatePluginBuiltinSubmissionAnswer({ ...question, kind: "ask" }, answer({ skipped: true })));
+		assert.doesNotThrow(() => preparePluginSubmission(submission({ answer: answer({ skipped: true }) }), target));
+		assert.throws(() => preparePluginSubmission(submission({ answer: answer({ skipped: "yes" }) }), target));
+	});
 	it("allows empty inapplicable placeholders and answer-image-only text answers, not thinking substitutes", () => {
 		assert.doesNotThrow(() => validatePluginBuiltinSubmissionAnswer(question, answer({ values: ["a"], other: "  ", text: "", dontKnow: false })));
 		const textQuestion: QuestionData = { ...question, kind: "explain", mode: "text" };

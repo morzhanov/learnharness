@@ -535,8 +535,24 @@ function QuestionDockForm({
 	}, [viewReader, qd, kind]);
 	const viewPresentationKey = JSON.stringify({ ...toClientQuestion(qd), questionType: qd.questionType });
 	useLayoutEffect(() => { viewReader?.changed?.(); }, [viewReader, sel, other, text, thinking, confIdx, viewPresentationKey]);
+	/* SKIP (owner, 2026-12-17): a teach-phase question can be skipped to
+	 * go on with the teaching. It rides the same seam as Submit — the
+	 * dictation flush and the prepared submission included — and the
+	 * captured request says only `skipped`. Set by skip(), cleared by
+	 * submit(): the flag lives exactly as long as the attempt it starts. */
+	const skipping = useRef(false);
+	const canSkip = toolName === "quiz";
+	const skip = () => {
+		if (!canSkip || compactionRunning || preparing) return;
+		skipping.current = true;
+		send();
+	};
 	const submit = () => {
+		skipping.current = false;
 		if (!canSubmit || compactionRunning || preparing) return;
+		send();
+	};
+	const send = () => {
 		if (onPrepareSubmission) {
 			onPrepareSubmission({ question: qd, isCurrent: () => mounted.current && currentQuestion.current === qd && isInteractionScopeEligible(rootRef.current, controller), capture: captureRequest });
 			return;
@@ -555,7 +571,10 @@ function QuestionDockForm({
 	};
 	const captureRequest = (): AnswerRequest => {
 		const { sel, other, confIdx } = formValues.current;
-		const req: AnswerRequest = {
+		const req: AnswerRequest = skipping.current ? {
+			skipped: true,
+			thinking: qd.mode !== "text" ? thinkingTextRef.current.trim() || undefined : undefined,
+		} : {
 			dontKnow: sel.dontKnow,
 			values: [...sel.selected].map((i) => qd.options[i]!.value),
 			other: sel.otherSelected ? other : undefined,
@@ -577,7 +596,7 @@ function QuestionDockForm({
 		return req;
 	};
 	const doSubmit = () => {
-		if (!canSubmit) return;
+		if (!canSubmit && !skipping.current) return;
 		onSubmit(buildAnswer(qd, captureRequest(), toolName));
 	};
 
@@ -1197,13 +1216,28 @@ function QuestionDockForm({
 						<span aria-hidden className="pl-1.5 text-xs text-muted-foreground">
 								{compactionRunning ? "compacting session…" : <span className="pointer-coarse:hidden">↵ submits · ⇧↵ newline</span>}
 						</span>
-						<Button
-							type="submit"
-							disabled={!canSubmit || compactionRunning || preparing}
-							className="ml-auto h-9 rounded-[6px] px-3.5 text-sm font-medium"
-						>
-							Submit answer
-						</Button>
+						<div className="ml-auto flex items-center gap-1.5">
+							{canSkip && (
+								<Button
+									type="button"
+									variant="ghost"
+									data-testid="question-skip"
+									title="Skip this question and go on with the teaching"
+									onClick={skip}
+									disabled={compactionRunning || preparing}
+									className="h-9 rounded-[6px] px-3 text-sm font-medium text-muted-foreground"
+								>
+									Skip
+								</Button>
+							)}
+							<Button
+								type="submit"
+								disabled={!canSubmit || compactionRunning || preparing}
+								className="h-9 rounded-[6px] px-3.5 text-sm font-medium"
+							>
+								Submit answer
+							</Button>
+						</div>
 					</div>
 				</div>
 			</form>

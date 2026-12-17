@@ -386,6 +386,7 @@ function answeredQuestionMarkdown(result: ToolResultMessage, input: Record<strin
 	if (answer.other) lines.push(`The learner wrote their own option: "${answer.other}"`);
 	if (answer.text) lines.push(`The learner answered: "${answer.text}"`);
 	if (answer.dontKnow) lines.push("The learner answered \"I don't know\".");
+	if (answer.skipped) lines.push("The learner skipped this question, to go on with the teaching.");
 	if (isQuiz && !answer.dontKnow && typeof answer.correct === "boolean") {
 		lines.push(`Verdict: ${answer.correct ? "correct" : "incorrect"}.`);
 	}

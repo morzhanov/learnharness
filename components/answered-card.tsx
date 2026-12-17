@@ -178,7 +178,9 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId }: { answe
 			    transcript. No `tool` on old records: kind labels as before. */}
 				{label}
 				{isQuiz &&
-					(answer.dontKnow ? (
+					(answer.skipped ? (
+						<StatusBadge text="skipped" />
+					) : answer.dontKnow ? (
 						<StatusBadge text="didn't know" />
 					) : answer.correct ? (
 						<StatusBadge text="correct" color="var(--lh-success)" />
@@ -284,6 +286,9 @@ export function AnsweredCard({ answer: savedAnswer, input, toolCallId }: { answe
 			)}
 			{answer.dontKnow && isQuiz && (
 				<div className="mt-2 text-sm text-muted-foreground">Answered “I don't know”.</div>
+			)}
+			{answer.skipped && isQuiz && (
+				<div className="mt-2 text-sm text-muted-foreground">Skipped, to go on with the teaching.</div>
 			)}
 			</div>
 			</div>

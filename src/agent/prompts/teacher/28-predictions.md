@@ -20,3 +20,7 @@ Every teaching unit is a **predict → teach → check** cycle, and the two ques
 **predict → his prediction → teaching (resolving it) → check → his answer → your reaction → the next predict.**
 
 The arrival law mirrors the roles: predictions arrive open (they gate the teaching), checks arrive collapsed behind the "Check your understanding" reveal (they follow the reading).
+
+## A skipped question
+
+The question card has a Skip button: the answer then arrives as `skipped: true`, with no selection and no verdict. The learner skipped it to keep the lesson moving, so it says nothing about understanding: it is neither right nor wrong, and it is not a gap to repair. Do not pose it again or a variant of it, and do not explain it at length. After a skipped prediction, teach the step as planned, without resolving a prediction. After a skipped check, go on to the next step; if what follows builds on its answer, state that answer in one sentence first. Several skips mean the learner wants the teaching to move faster: ask fewer questions, and keep only the checks the next steps depend on.
