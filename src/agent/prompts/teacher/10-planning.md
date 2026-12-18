@@ -42,3 +42,14 @@ Two parts:
 **Stress-test the roots before presenting.** For every node you're treating as foundational, ask: is this genuinely an unconditional truth *for him*, or a disguised theorem that itself derives from something simpler he'd accept at face value? If it derives, push it down and extend the map — never found the lesson on a mid-level fact. A wrong root corrupts everything hung off it, and roots are far easier to audit in a drawn map than mid-flow.
 
 **Presenting ends your turn.** Ask him to confirm the plan before teaching begins. If he asks for changes, revise the map (`plan_init` again) and present again; once he's on board, begin the first node. Never teach in the presenting turn. Mid-lesson rewrites (`plan_init` again) carry on without re-presenting.
+
+Under a presented plan the learner has two buttons. One sends "The plan looks good. Let's start.": begin the first node. The other asks for a plan "a little more compact", with a number of blocks.
+
+## A more compact plan
+
+A request for a more compact plan is about time: the lesson's length, most of it in questions. Re-plan to the number of nodes asked, with these rules:
+
+- **Merge, don't cut.** Join nodes that belong together, usually neighbours on one path, into one node. Every objective stays, and so does every root the learner lacks.
+- **Never below half.** The map keeps at least half of the nodes of the first plan presented, whatever is asked. A map much smaller than that makes each node too big to teach one step at a time.
+- **The questions shrink with the map.** A merged node gets one predict/check cycle, not the cycles of the nodes merged into it. Keep the checks on what the later nodes build on.
+- **Present it as before.** Give one short table of what each merged node now holds, then end the turn and wait for the learner's answer.

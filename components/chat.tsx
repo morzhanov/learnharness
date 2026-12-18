@@ -106,6 +106,7 @@ import type { SessionInputViewReader, SessionViewTargets, NativeQuestionViewStat
 import type { JobRecord, Phase3, QuestionAnswerData, QuestionFormDraft, TurnUsage, SessionPricing } from "@/src/core";
 import { deliveredVisuals, isSubagentSteer, newestLearnerTurnFrom, shownAtCall, visualCallIds } from "./transcript-rows";
 import { PhaseChip, PhaseDivider } from "@/components/phase-divider";
+import { PlanReplies, planReplyState } from "@/components/plan-replies";
 import {
 	CompactionCutDivider,
 	CompactionMomentDivider,
@@ -1258,6 +1259,9 @@ export function Chat({
 	// (invisible, clickable) button in the bottom-right whenever a question
 	// was pending with no plan yet (owner report, UI round 2026-10-01).
 	const hasPlan = useMemo(() => planExists(messages), [messages]);
+	// A plan just presented and waiting on the learner: start, or a little
+	// more compact (components/plan-replies.tsx).
+	const planReply = useMemo(() => kind === "practice" ? null : planReplyState(messages, phases.at(-1)), [kind, messages, phases]);
 	// The coverage ring's refresh chain (extraction-UX redesign): bumped at
 	// turn settle — the moment this session's uncovered mass changes.
 	const [coverageTick, setCoverageTick] = useState(0);
@@ -2117,6 +2121,7 @@ export function Chat({
 					dictationCancel={dictation.cancel}
 					queuedSteers={visibleQueuedSteers(steerQueue, nativeMessages)}
 					pausePanel={nextReady ? <PluginPracticePanels sessionId={chatId} /> : undefined}
+					planReplies={planReply && !busy && !compacting && !pending && !pendingPlugin ? <PlanReplies state={planReply} disabled={submissionRunner.occupied} onReply={(text) => { void prepareText(text); }} /> : undefined}
 					setupCta={
 						zeroKeys ? (
 							<ZeroKeysPill onOpen={() => setSetupOpen(true)} />
@@ -2437,6 +2442,7 @@ export function DockOverlay({
 	dictationSlot,
 	dictationCancel,
 	setupCta,
+	planReplies,
 	queuedSteers,
 	pausePanel,
 }: {
@@ -2496,6 +2502,8 @@ export function DockOverlay({
 	onModelChange: (model: string | undefined) => void;
 	/** What plugins show in the practice pause, above the composer. */
 	pausePanel?: React.ReactNode;
+	/** The replies to a plan just presented (start, or more compact), above the composer. */
+	planReplies?: React.ReactNode;
 	/** Reports the dock's settled height (block + gradient) — ChatView's
 	 *  dockReserve state feeds the transcript's spacer from it. */
 	onReserve: (h: number) => void;
@@ -2941,6 +2949,7 @@ export function DockOverlay({
 					    line dies when its card lands (visibleQueuedSteers). */}
 					<QueuedSteersBody steers={queuedSteers} />
 					{pausePanel}
+					{planReplies}
 					{/* The reading-thinking field (owner 2026-10-03): mounted while a
 					    teach-phase check waits — the same cue that collapses it. It
 					    claims dictated speech until the learner reveals the check
