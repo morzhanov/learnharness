@@ -1,6 +1,6 @@
 # Codex CLI
 
-LearnHarness can use an externally installed **Codex CLI** as a model provider, started through [agent-exec](https://github.com/morzhanov/agent-exec). No API key and no subscription connection is involved: codex's own sign-in owns authentication, routing, model access and billing.
+LearnHarness can use an externally installed **Codex CLI** as a model provider, started through [agent-exec](https://github.com/couldmount/agent-exec). No API key and no subscription connection is involved: codex's own sign-in owns authentication, routing, model access and billing.
 
 This provider exists in this fork only. It is not part of upstream LearnHarness.
 
